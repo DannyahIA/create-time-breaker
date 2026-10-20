@@ -66,6 +66,21 @@ O núcleo segura um mini buraco negro. As relações são as reais, em escala de
 
 Os óculos no núcleo mostram a contenção (capacidade e cada par), a massa e a capacidade, rₛ e sombra, aviso de contenção fraca, quanto tempo ele dura sem alimentação e se já dá para viajar.
 
+### Etapa 2: lente gravitacional (implementada)
+
+Shader de pós-processamento (`assets/timebreaker/shaders/program/lensing.fsh`) aplicado depois do mundo e antes da mão:
+
+- Para cada pixel, calcula o parâmetro de impacto x = b / rₛ a partir da distância ao centro do buraco na tela.
+- **Dentro de 12 rₛ** integra a geodésica nula exata (equação de Binet, u'' = −u + 1,5u², RK4); **fora**, usa a série de deflexão fraca de quarta ordem (Keeton & Petters 2005): 2/x + 15π/(16x²) + 16/(3x³) + 3465π/(1024x⁴).
+- **Equação da lente** para fundo distante: o pixel em θ mostra o que está em θ − α(b); se der negativo, vem do lado oposto (anel de Einstein).
+- **Sombra**: x < 3√3/2 ≈ 2,598 fica preto.
+- Só distorce o que está **atrás** do buraco (compara com o buffer de profundidade); o que está na frente, como a metade da frente do disco, passa intacto. A metade de trás do disco é desviada por cima e por baixo da sombra.
+- Some suavemente até 80 rₛ.
+- A mesma conta existe em Java (`LensingMath`) e os GameTests a conferem: concorda com a série de campo fraco longe do buraco, cresce até o anel de fótons, e as duas formas batem onde o shader troca de uma para a outra.
+- Só o buraco de maior tamanho aparente na tela recebe a lente; os outros ficam com o visual geométrico.
+- Com um shaderpack do Iris/Oculus ativo, ou com `gravitationalLensing = false` na configuração de cliente, volta o visual da etapa 1.
+- Limitações de lente em tela: só desvia o que já está renderizado na tela, então perto das bordas a imagem desviada estica.
+
 Próximas etapas: shader de lente gravitacional (a conta da demonstração rodando no jogo), a máquina do tempo de Morris–Thorne–Yurtsever (Δt = ∫(1 − 1/γ) dt), a esfera dos aros como área de efeito com as animações de fora e de dentro, e depois levar a área, a Âncora e os controles.
 
 ### Feixe (implementado)
@@ -187,7 +202,7 @@ Endgame. A máquina vai junto com o jogador, então não existe contador nem ris
 - [x] Fase A.2: tubos como canos de fluido, anéis redondos, dipolo como encapsulamento (com GameTests)
 - [x] Fase B: núcleo temporal com carga, partículas e dois aros (com GameTests)
 - [x] Etapa 1: física do buraco negro (massa, Hawking, contenção, rompimento) e visual sem shader (com GameTests)
-- [ ] Etapa 2: shader de lente gravitacional
+- [x] Etapa 2: shader de lente gravitacional (matemática com GameTests)
 - [ ] Etapa 3: máquina do tempo de Morris–Thorne–Yurtsever, área dos aros, animações
 - [ ] Etapa 4: levar a área, Âncora e controles
 - [ ] Fase C: ecos e rebobinar animado

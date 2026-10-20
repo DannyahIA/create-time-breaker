@@ -19,7 +19,7 @@ import net.minecraft.world.phys.Vec3;
  *   <li>a thin accretion disc from the innermost stable orbit (3 r_s) outwards, hotter and faster toward the middle:
  *       temperature falls off as r^(-3/4) and orbits slow as r^(-3/2).</li>
  * </ul>
- * Real gravitational lensing of the background comes with the shader in the next stage.
+ * With the lensing shader on, the shadow and the photon ring are left to {@link GravitationalLensing}.
  */
 public final class BlackHoleRenderer {
 	private static final Vec3 UP = new Vec3(0, 1, 0);
@@ -39,12 +39,17 @@ public final class BlackHoleRenderer {
 		if (radius <= 0)
 			return;
 		Matrix4f pose = poseStack.last().pose();
+		GravitationalLensing.submit(worldCenter, radius);
+		// With the lensing shader on this hole, the shadow and the photon ring come out of the shader's geodesics.
+		boolean lensed = GravitationalLensing.isLensed(worldCenter);
 
-		shadow(buffers.getBuffer(RenderType.debugQuads()), pose, center, radius * BlackHole.SHADOW_FACTOR);
+		if (!lensed)
+			shadow(buffers.getBuffer(RenderType.debugQuads()), pose, center, radius * BlackHole.SHADOW_FACTOR);
 
 		VertexConsumer glow = buffers.getBuffer(RenderType.lightning());
 		disc(glow, pose, center, radius, (float) Math.toRadians(spinDegrees));
-		photonRing(glow, pose, center, worldCenter, radius);
+		if (!lensed)
+			photonRing(glow, pose, center, worldCenter, radius);
 	}
 
 	/** The disc's outer edge, for placing things around it. */
