@@ -18,8 +18,11 @@ public class Beam {
 
 	/** Energy gained per tick for each chronon of field. */
 	public static final float ACCELERATION_PER_FIELD = 0.0011f;
-	/** Loss per tick is RADIATION_LOSS * energy² / diameter. */
-	public static final float RADIATION_LOSS = 1.15e-5f;
+	/**
+	 * Loss per tick is RADIATION_LOSS * energy² / diameter. Tuned so a square ring about 30 across,
+	 * with a cavity at 256 RPM for every four pieces, is the smallest that reaches Day Zero.
+	 */
+	public static final float RADIATION_LOSS = 4.135e-6f;
 	/** One dynamo at 256 RPM can feed four segments; extra field beyond that is wasted. */
 	public static final float MAX_FIELD_PER_SEGMENT = 64;
 	/** Minimum gain per tick that counts as still accelerating inside the unstable zone. */
@@ -56,10 +59,22 @@ public class Beam {
 
 	/** Whether a beam would still be accelerating fast enough at the top of the unstable zone. */
 	public static boolean canCrossUnstableZone(float effectiveField, int diameter) {
-		if (diameter <= 0)
-			return false;
-		float gainAtTop = effectiveField * ACCELERATION_PER_FIELD - RADIATION_LOSS * DAY_ZERO * DAY_ZERO / diameter;
-		return gainAtTop >= MIN_UNSTABLE_GAIN;
+		return diameter > 0 && effectiveField >= fieldToCrossUnstableZone(diameter);
+	}
+
+	/** Usable field a ring of this diameter needs for its beam to settle at the given energy. */
+	public static float fieldForEquilibrium(float energy, int diameter) {
+		return energy * energy * RADIATION_LOSS / (ACCELERATION_PER_FIELD * diameter);
+	}
+
+	/** Usable field a ring of this diameter needs to push its beam through the unstable zone to Day Zero. */
+	public static float fieldToCrossUnstableZone(int diameter) {
+		return (MIN_UNSTABLE_GAIN + RADIATION_LOSS * DAY_ZERO * DAY_ZERO / diameter) / ACCELERATION_PER_FIELD;
+	}
+
+	/** Most usable field a ring with this many pieces can take, however many cavities it has. */
+	public static float maxField(int segments) {
+		return segments * MAX_FIELD_PER_SEGMENT;
 	}
 
 	/**

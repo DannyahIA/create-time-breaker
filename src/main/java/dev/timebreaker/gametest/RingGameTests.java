@@ -1,10 +1,13 @@
 package dev.timebreaker.gametest;
 
+import java.util.List;
+
 import com.simibubi.create.content.kinetics.motor.CreativeMotorBlockEntity;
 
 import dev.timebreaker.TBBlocks;
 import dev.timebreaker.TimeBreaker;
 import dev.timebreaker.content.rewind.TemporalRecorder;
+import dev.timebreaker.content.ring.BeamConductor;
 import dev.timebreaker.content.ring.BeamPipeBlock;
 import dev.timebreaker.content.ring.EncasedBeamPipeBlock;
 import dev.timebreaker.content.ring.ParticleInjectorBlock;
@@ -74,18 +77,68 @@ public class RingGameTests {
 	}
 
 	@GameTest(template = EMPTY)
-	public static void misalignedPipeOpensRing(GameTestHelper helper) {
+	public static void pipesTurnCornersOnTheirOwn(GameTestHelper helper) {
+		BlockPos corner = new BlockPos(4, 1, 4);
+		helper.setBlock(corner, TBBlocks.BEAM_PIPE.getDefaultState());
+		helper.setBlock(corner.east(), TBBlocks.BEAM_PIPE.getDefaultState());
+		helper.assertBlockProperty(corner, BeamPipeBlock.SHAPE, BeamPipeBlock.Shape.X);
+		helper.setBlock(corner.south(), TBBlocks.BEAM_PIPE.getDefaultState());
+
+		BlockState state = helper.getBlockState(corner);
+		helper.assertTrue(state.getValue(BeamPipeBlock.SHAPE) == BeamPipeBlock.Shape.BENT, "Pipe should bend toward its two neighbours");
+		helper.assertTrue(BeamConductor.openSides(state).equals(List.of(Direction.SOUTH, Direction.EAST)),
+			"Bend should open south and east, got " + BeamConductor.openSides(state));
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void junctionBranchesRing(GameTestHelper helper) {
 		TestRings.buildFocused(helper);
-		helper.setBlock(EAST_EDGE, TestRings.pipe(Direction.Axis.X));
+		BlockPos junction = new BlockPos(3, 1, 2);
+		helper.setBlock(junction.north(), TBBlocks.BEAM_PIPE.getDefaultState());
+		TestRings.connectAll(helper, List.of(junction.north()));
 		RingScan scan = scan(helper, WEST_EDGE);
-		assertStatus(helper, scan, RingScan.Status.OPEN);
-		helper.assertTrue(helper.absolutePos(EAST_EDGE).equals(scan.problem()), "Turned pipe should be reported, got " + scan.problem());
+		assertStatus(helper, scan, RingScan.Status.BRANCHED);
+		helper.assertTrue(helper.absolutePos(junction).equals(scan.problem()), "Junction should be reported, got " + scan.problem());
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void bendWithoutDipoleLeaks(GameTestHelper helper) {
+		TestRings.build(helper, 2, 6);
+		assertStatus(helper, scan(helper, WEST_EDGE), RingScan.Status.UNBENT);
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void dipoleBendsNearbyCorners(GameTestHelper helper) {
+		TestRings.buildFocused(helper);
+		// Take the dipole off the north-west corner and put it on the pipe next to it instead.
+		BlockPos corner = TestRings.CORNERS.get(0);
+		helper.setBlock(corner, BeamPipeBlock.withSides(TBBlocks.BEAM_PIPE.getDefaultState(), List.of(Direction.EAST, Direction.SOUTH)));
+		TestRings.encase(helper, corner.south(), TBBlocks.DIPOLE.asStack());
+		assertStatus(helper, scan(helper, WEST_EDGE), RingScan.Status.CLOSED);
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void ringOnTwoLevelsIsNotFlat(GameTestHelper helper) {
+		TestRings.buildFocused(helper);
+		// Detour the east edge up one level.
+		helper.setBlock(EAST_EDGE, Blocks.AIR);
+		List<BlockPos> detour = List.of(new BlockPos(6, 2, 3), new BlockPos(6, 2, 4), new BlockPos(6, 2, 5));
+		for (BlockPos pos : detour)
+			helper.setBlock(pos, TBBlocks.BEAM_PIPE.getDefaultState());
+		TestRings.connectAll(helper, detour);
+		assertStatus(helper, scan(helper, WEST_EDGE), RingScan.Status.NOT_FLAT);
 		helper.succeed();
 	}
 
 	@GameTest(template = EMPTY)
 	public static void ringWithoutQuadrupolesIsUnfocused(GameTestHelper helper) {
 		TestRings.build(helper, 2, 6);
+		for (BlockPos corner : TestRings.CORNERS)
+			TestRings.encase(helper, corner, TBBlocks.DIPOLE.asStack());
 		assertStatus(helper, scan(helper, WEST_EDGE), RingScan.Status.UNFOCUSED);
 		helper.succeed();
 	}
@@ -104,15 +157,23 @@ public class RingGameTests {
 	}
 
 	@GameTest(template = EMPTY)
-	public static void encasingKeepsThePipeAxis(GameTestHelper helper) {
-		BlockState pipe = TestRings.pipe(Direction.Axis.Z);
-		BlockState quadrupole = BeamPipeBlock.encasedState(TBBlocks.QUADRUPOLE.asStack(), pipe);
-		BlockState cavity = BeamPipeBlock.encasedState(TBBlocks.RF_CAVITY.asStack(), pipe);
+	public static void encasingRules(GameTestHelper helper) {
+		BlockState straight = TestRings.straightPipe(Direction.Axis.Z);
+		BlockState bent = BeamPipeBlock.withSides(TBBlocks.BEAM_PIPE.getDefaultState(), List.of(Direction.NORTH, Direction.EAST));
+
+		BlockState quadrupole = BeamPipeBlock.encasedState(TBBlocks.QUADRUPOLE.asStack(), straight);
+		BlockState cavity = BeamPipeBlock.encasedState(TBBlocks.RF_CAVITY.asStack(), straight);
+		BlockState dipole = BeamPipeBlock.encasedState(TBBlocks.DIPOLE.asStack(), bent);
 		helper.assertTrue(quadrupole != null && quadrupole.getValue(EncasedBeamPipeBlock.AXIS) == Direction.Axis.Z,
 			"Quadrupole should keep the pipe's axis");
 		helper.assertTrue(cavity != null && cavity.getValue(RFCavityBlock.BEAM_AXIS) == Direction.Axis.Z,
 			"RF cavity should keep the pipe's axis");
-		helper.assertTrue(BeamPipeBlock.encasedState(new ItemStack(Items.STONE), pipe) == null, "Stone doesn't encase pipes");
+		helper.assertTrue(dipole != null && BeamConductor.openSides(dipole).equals(List.of(Direction.NORTH, Direction.EAST)),
+			"Dipole should keep the bend's openings");
+
+		helper.assertTrue(BeamPipeBlock.encasedState(TBBlocks.QUADRUPOLE.asStack(), bent) == null, "Quadrupoles need a straight pipe");
+		helper.assertTrue(BeamPipeBlock.encasedState(TBBlocks.RF_CAVITY.asStack(), bent) == null, "RF cavities need a straight pipe");
+		helper.assertTrue(BeamPipeBlock.encasedState(new ItemStack(Items.STONE), straight) == null, "Stone doesn't encase pipes");
 		helper.succeed();
 	}
 

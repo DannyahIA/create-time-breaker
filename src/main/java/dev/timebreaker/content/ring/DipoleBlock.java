@@ -1,87 +1,87 @@
 package dev.timebreaker.content.ring;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import com.simibubi.create.content.equipment.wrench.IWrenchable;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
-import net.minecraft.world.level.block.state.properties.BlockStateProperties;
-import net.minecraft.world.level.block.state.properties.DirectionProperty;
 
 /**
- * Bending magnet: the corner piece of a ring. It opens toward {@link #FACING} and the side clockwise from it,
- * so the four facings cover the four corners. Wrenching the top turns it to the next corner.
+ * Bending magnet, encased around a pipe. It keeps the openings of the pipe it was put on, so it works
+ * on bends and straight runs alike. Every bend in a ring needs a dipole at most two pieces away.
+ * Wrenching a side opens or closes it, the way Create's encased pipes work.
  */
 public class DipoleBlock extends Block implements BeamConductor, IWrenchable {
-	public static final DirectionProperty FACING = BlockStateProperties.HORIZONTAL_FACING;
 
 	public DipoleBlock(Properties properties) {
 		super(properties);
-		registerDefaultState(defaultBlockState().setValue(FACING, Direction.NORTH));
+		registerDefaultState(BeamPipeBlock.withSides(defaultBlockState(), BeamConductor.straight(Direction.Axis.X)));
 	}
 
 	@Override
 	protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-		builder.add(FACING);
+		BeamPipeBlock.SIDES.values().forEach(builder::add);
 	}
 
 	@Override
 	public BlockState getStateForPlacement(BlockPlaceContext context) {
+		Direction face = context.getClickedFace();
+		Direction preferred = face.getAxis().isHorizontal() ? face : context.getHorizontalDirection();
+		return BeamPipeBlock.connect(BeamPipeBlock.withSides(defaultBlockState(), List.of()), preferred,
+			context.getLevel(), context.getClickedPos());
+	}
+
+	@Override
+	public InteractionResult onWrenched(BlockState state, UseOnContext context) {
 		Level level = context.getLevel();
 		BlockPos pos = context.getClickedPos();
-		Direction look = context.getHorizontalDirection();
-
-		// Best case: two pieces already point at this spot from perpendicular sides.
-		for (Direction side : Direction.Plane.HORIZONTAL)
-			if (pointsHere(level, pos, side) && pointsHere(level, pos, side.getClockWise()))
-				return withCorner(side, side.getClockWise());
-
-		// One piece points here: bend away from it, toward where the player is looking if that is perpendicular.
-		for (Direction side : Direction.Plane.HORIZONTAL)
-			if (pointsHere(level, pos, side))
-				return withCorner(side, look.getAxis() != side.getAxis() ? look : side.getClockWise());
-
-		return withCorner(look, look.getClockWise());
+		Direction side = context.getClickedFace();
+		List<Direction> sides = new ArrayList<>(BeamConductor.openSides(state));
+		if (!sides.remove(side))
+			sides.add(side);
+		if (!level.isClientSide) {
+			level.setBlockAndUpdate(pos, BeamPipeBlock.withSides(state, sides));
+			IWrenchable.playRotateSound(level, pos);
+		}
+		return InteractionResult.SUCCESS;
 	}
 
-	private BlockState withCorner(Direction a, Direction b) {
-		return defaultBlockState().setValue(FACING, cornerFacing(a, b));
-	}
-
-	/** The facing whose corner opens toward both perpendicular sides a and b. */
-	static Direction cornerFacing(Direction a, Direction b) {
-		return a.getClockWise() == b ? a : b;
-	}
-
-	private static boolean pointsHere(Level level, BlockPos pos, Direction side) {
-		BlockState neighbour = level.getBlockState(pos.relative(side));
-		return neighbour.getBlock() instanceof BeamConductor conductor
-			&& conductor.beamSides(neighbour).contains(side.getOpposite());
+	@Override
+	public InteractionResult onSneakWrenched(BlockState state, UseOnContext context) {
+		Level level = context.getLevel();
+		BlockPos pos = context.getClickedPos();
+		if (level.isClientSide)
+			return InteractionResult.SUCCESS;
+		level.setBlockAndUpdate(pos, BeamPipeBlock.bareAt(BeamConductor.openSides(state), level, pos));
+		EncasedBeamPipeBlock.giveBack(context, asItem().getDefaultInstance());
+		IWrenchable.playRemoveSound(level, pos);
+		return InteractionResult.SUCCESS;
 	}
 
 	@Override
 	public BlockState rotate(BlockState state, Rotation rotation) {
-		return state.setValue(FACING, rotation.rotate(state.getValue(FACING)));
+		return BeamPipeBlock.withSides(state, BeamConductor.openSides(state).stream().map(rotation::rotate).toList());
 	}
 
 	@Override
 	public BlockState mirror(BlockState state, Mirror mirror) {
-		Direction facing = state.getValue(FACING);
-		return state.setValue(FACING, cornerFacing(mirror.mirror(facing), mirror.mirror(facing.getClockWise())));
+		return BeamPipeBlock.withSides(state, BeamConductor.openSides(state).stream().map(mirror::mirror).toList());
 	}
 
 	@Override
 	public List<Direction> beamSides(BlockState state) {
-		Direction facing = state.getValue(FACING);
-		return List.of(facing, facing.getClockWise());
+		return BeamConductor.openSides(state);
 	}
 
 	@Override

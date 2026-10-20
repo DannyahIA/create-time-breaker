@@ -19,35 +19,46 @@ O anel é um tubo de feixe que o jogador passa ao longo de um túnel, como num a
 
 | Peça | Função |
 |---|---|
-| Tubo do Feixe | Tubo reto de vidro (o modelo do cano de vidro do Create). Só conduz em linha reta. Tem ajudante de colocação para estender em linha, como os eixos. |
-| Dipolo | Ímã de curvatura: a única peça de canto. Abre para dois lados vizinhos; a chave inglesa no topo gira entre os quatro cantos. Ao ser colocado, se liga sozinho às peças vizinhas. |
-| Quadrupolo | Ímã de foco. Encapsula um tubo (clique com o item no tubo). |
-| Cavidade RF | Acelera o feixe. Encapsula um tubo e recebe um eixo vertical (por cima ou por baixo). 8 SU por RPM. |
+| Tubo do Feixe | Funciona como os canos de fluido do Create: liga em qualquer vizinho (inclusive em cima e embaixo), faz curva sozinho e uma ponta solta fica aberta em linha reta. Reto, usa o modelo do cano de vidro do Create; com curva, as peças de cotovelo do cano de cobre. Tem ajudante de colocação para estender trechos retos. |
+| Dipolo | Ímã de curvatura. Encapsula qualquer tubo (reto ou curva) mantendo as aberturas; a chave inglesa num lado abre ou fecha aquele lado, como os canos encapsulados do Create. |
+| Quadrupolo | Ímã de foco. Encapsula um tubo reto horizontal. |
+| Cavidade RF | Acelera o feixe. Encapsula um tubo reto horizontal e recebe um eixo vertical (por cima ou por baixo). 8 SU por RPM. |
 | Injetor | Controlador do anel, de fora, virado para qualquer peça. Desenha o feixe dentro dos tubos. |
-| Anéis giroscópicos | Fase B: contraptions em Mechanical Bearings em volta do núcleo. |
-| Câmara | Estática no centro. O jogador entra aqui para viajar. |
+| Núcleo Temporal | Fase B. Dentro do anel; junta partículas, se carrega e forma os dois aros. |
 
-Quadrupolos e cavidades encapsulam tubos mantendo a direção; agachar com a chave inglesa tira a carcaça e devolve o item. Tem uma cena de Ponder ("Montando um Anel Acelerador") para todas as peças.
+Encapsular é clicar com o item no tubo; agachar com a chave inglesa tira a carcaça e devolve o item. Tem uma cena de Ponder ("Montando um Anel Acelerador") para as peças.
 
 ### Regras do anel (implementadas)
 
-- Cada peça tem duas aberturas horizontais. O injetor segue o feixe a partir da peça na frente dele, sempre saindo pela abertura por onde não entrou. O anel fecha quando volta ao começo com cada vizinho abrindo para a peça anterior.
-- Por isso o anel é um polígono de trechos retos com dipolos nos cantos, num único nível Y.
-- Entre 12 e 1024 peças.
+- O injetor segue o feixe a partir da peça na frente dele, sempre saindo pela abertura por onde não entrou. O anel fecha quando volta ao começo com cada vizinho abrindo para a peça anterior.
+- Cada peça do anel tem exatamente duas aberturas. Tubos que se juntam em três ou mais direções viram **ramificação**, e o injetor aponta onde.
+- O anel fica num único nível Y (um desvio para cima ou para baixo é reportado).
+- Entre 12 e 1024 peças. Como os tubos fazem curva sozinhos, o anel pode ter qualquer formato, inclusive redondo (em escada).
+- **Curvas**: toda curva precisa de um dipolo a no máximo 2 peças de distância ao longo do anel. Um anel redondo pede um dipolo a cada poucas peças, não um em cada degrau.
 - **Foco**: no máximo 12 peças seguidas sem quadrupolo; senão o injetor aponta onde o feixe se espalha.
 - **Cavidades RF**: o campo de cada uma é a velocidade do eixo (zero se a rede estiver sobrecarregada), com sinal pelo sentido de giro. As que giram ao contrário da maioria empurram o feixe para trás. **Sincronia de fase** = cavidade mais lenta / mais rápida; o campo total é multiplicado por ela. Uma cavidade parada zera o anel.
 - **Campo total** = (campo a favor − campo contra) × sincronia.
 - Os óculos no injetor mostram estado, problema com posição, diâmetro, cavidades, sincronia, cavidades invertidas e campo.
 - Com parte do anel em chunk descarregado, o injetor não muda nada até tudo carregar.
-- O feixe é desenhado por um renderizador do injetor: uma linha de luz no centro dos tubos (visível pelas janelas de vidro) com uma cabeça brilhante dando voltas, mais rápida quanto mais energia. Azul sem efeito, verde no nível 1, laranja com faíscas na zona instável, roxo no Dia Zero.
+- O feixe é desenhado por um renderizador do injetor: uma linha de luz no centro dos tubos, com os cantos da escada arredondados (algoritmo de Chaikin) para um anel em escada parecer redondo, e uma cabeça brilhante dando voltas, mais rápida quanto mais energia. Azul sem efeito, verde no nível 1, laranja com faíscas na zona instável, roxo no Dia Zero.
+
+### Fase B: núcleo temporal (implementado)
+
+Os aros giroscópicos são gerados pela máquina, sem bearings.
+
+- O **Núcleo Temporal** (antiga Câmara Temporal) fica dentro do anel. Ele acha o injetor do anel em volta sozinho.
+- Enquanto o feixe está no nível 1 ou acima, o núcleo **junta partículas** do anel (partículas de portal convergindo para o centro) e se **carrega**. Com o feixe no Dia Zero, carrega do zero em 30 segundos; feixes mais fracos demoram proporcionalmente mais. Sem feixe, descarrega em 10 segundos.
+- Com a carga, **dois aros** se formam em volta do núcleo: um gira em torno do eixo vertical e o outro em torno de um eixo horizontal inclinado, como um giroscópio. Eles crescem, brilham e aceleram com a carga, na cor da faixa do feixe.
+- **Viajar exige carga total** e o feixe no Dia Zero. A viagem gasta a carga (os aros somem).
+- Os óculos no núcleo mostram se ele está dentro de um anel, a carga e se está pronto para viajar.
 
 ### Feixe (implementado)
 
 Constantes em `Beam.java`. Números provisórios, a balancear.
 
 - **Redstone no injetor** injeta e acelera o feixe. Sem sinal, o feixe é descartado com segurança (perde 5% por tick além da radiação).
-- **Ganho por tick** = campo útil × 0,0011. **Perda por tick** (radiação síncrotron) = 1,15·10⁻⁵ × energia² / diâmetro.
-- O feixe se estabiliza onde ganho = perda: **energia máxima = √(95,65 × campo útil × diâmetro)**.
+- **Ganho por tick** = campo útil × 0,0011. **Perda por tick** (radiação síncrotron) = 4,135·10⁻⁶ × energia² / diâmetro.
+- O feixe se estabiliza onde ganho = perda: **energia máxima = √(266 × campo útil × diâmetro)**.
 - **Campo útil** = campo total limitado a 64 por peça (uma cavidade RF a 256 RPM para cada 4 peças). Mais cavidades que isso não ajudam.
 - Como o campo útil cresce com o número de segmentos, a energia máxima cresce mais ou menos linearmente com o tamanho do anel.
 
@@ -60,14 +71,18 @@ Faixas:
 
 Perder o anel (quebrar um segmento, tirar o injetor) com o feixe acima de 4500 também faz o feixe escapar. Abaixo disso, ele só se apaga.
 
-Tamanhos aproximados de anéis quadrados (4 × diâmetro − 4 peças), com cavidades RF a 256 RPM cobrindo tudo:
+Tamanhos aproximados de anéis quadrados (4 × diâmetro − 4 peças), com cavidades RF a 256 RPM cobrindo tudo (rebalanceado para o Dia Zero sair com ~30 de diâmetro):
 
 | Diâmetro | Energia máxima | Resultado |
 |---|---|---|
-| 24 | ~3700 | Nível 1 |
-| 40 | ~6200 | Trava na zona instável e escapa |
-| 48 | ~7400 | Atravessa até o Dia Zero (47 cavidades, ~96k SU) |
-| 56 | ~8700 | Dia Zero com folga (55 cavidades, ~113k SU) |
+| 17 (64 peças, 12 cavidades a 64 RPM) | ~1860 | Nível 1 |
+| 17 no máximo | ~4300 | Nível 1 alto |
+| 24 | ~6100 | Trava na zona instável e escapa |
+| 28 | ~7200 | Ainda trava (não acelera o bastante no topo da zona) |
+| 30 | ~7700 | Atravessa até o Dia Zero (29 cavidades, ~59k SU) |
+| 40 | ~10300 | Dia Zero com folga (39 cavidades, ~80k SU) |
+
+Os óculos dizem o que falta para o próximo nível: quanto campo útil é preciso (e quanto o anel tem), ou que o anel é pequeno demais mesmo no máximo.
 
 Os óculos no injetor mostram energia atual e máxima, a faixa, a estabilidade na zona instável e avisam quando o anel não consegue atravessá-la. No cliente, o feixe aparece como partículas correndo sobre o anel: brancas, faíscas na zona instável e roxas no Dia Zero.
 
@@ -95,7 +110,7 @@ Limitações conhecidas (v1):
 Código em `content/travel`; dimensão em `data/timebreaker/dimension/day_zero.json`.
 
 - **Dimensão** `timebreaker:day_zero`: mesmo gerador, biomas e seed do Overworld, então o terreno, as vilas e os minérios são os originais. O tempo fica parado no amanhecer do primeiro dia (`fixed_time: 0`), o que também deixa a superfície sem monstros.
-- **Câmara Temporal**: bloco colocado dentro de um anel (até 16 blocos acima ou abaixo dele). Usada com a mão vazia, com o feixe no Dia Zero, leva o jogador para o mesmo X/Z no Dia Zero, em cima do terreno.
+- **Núcleo Temporal**: bloco colocado dentro de um anel (até 16 blocos acima ou abaixo dele). Usado com a mão vazia, com carga total e o feixe no Dia Zero, leva o jogador para o mesmo X/Z no Dia Zero, em cima do terreno.
 - **Cordão**: a viagem dura de 30 segundos (feixe em 7000) a 5 minutos (feixe em 9000 ou mais). A barra de ação mostra a contagem. O jogador volta para cima da câmara quando:
   - o tempo acaba;
   - o feixe cai abaixo do Dia Zero (corte da redstone, cavidades sobrecarregadas);
@@ -153,7 +168,8 @@ Endgame. A máquina vai junto com o jogador, então não existe contador nem ris
 - [x] Dimensão Dia Zero
 - [x] Câmara, viagem e cordão (regras com GameTests)
 - [x] Fase A: túnel acelerador com tubo, dipolos, quadrupolos, cavidades RF, feixe renderizado e Ponder (com GameTests)
-- [ ] Fase B: núcleo giroscópico com Mechanical Bearings
+- [x] Fase A.2: tubos como canos de fluido, anéis redondos, dipolo como encapsulamento (com GameTests)
+- [x] Fase B: núcleo temporal com carga, partículas e dois aros (com GameTests)
 - [ ] Fase C: ecos e rebobinar animado
 - [ ] Paradoxos: envelhecimento e causalidade
 - [ ] Fraturas

@@ -4,7 +4,6 @@ import java.util.List;
 
 import com.simibubi.create.content.equipment.wrench.IWrenchable;
 
-import dev.timebreaker.TBBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionResult;
@@ -69,17 +68,21 @@ public class EncasedBeamPipeBlock extends Block implements BeamConductor, IWrenc
 		return unencase(context, asItem().getDefaultInstance(), state.getValue(AXIS));
 	}
 
-	/** Swaps an encased piece back to a bare pipe and hands the housing back to the player. */
+	/** Swaps a straight encased piece back to a bare pipe and hands the housing back to the player. */
 	static InteractionResult unencase(UseOnContext context, ItemStack housing, Direction.Axis axis) {
 		Level level = context.getLevel();
 		BlockPos pos = context.getClickedPos();
 		if (level.isClientSide)
 			return InteractionResult.SUCCESS;
-		level.setBlockAndUpdate(pos, TBBlocks.BEAM_PIPE.getDefaultState().setValue(BeamPipeBlock.AXIS, axis));
+		level.setBlockAndUpdate(pos, BeamPipeBlock.bareAt(BeamConductor.straight(axis), level, pos));
+		giveBack(context, housing);
+		IWrenchable.playRemoveSound(level, pos);
+		return InteractionResult.SUCCESS;
+	}
+
+	static void giveBack(UseOnContext context, ItemStack housing) {
 		Player player = context.getPlayer();
 		if (player != null && !player.isCreative())
 			player.getInventory().placeItemBackInInventory(housing);
-		IWrenchable.playRemoveSound(level, pos);
-		return InteractionResult.SUCCESS;
 	}
 }

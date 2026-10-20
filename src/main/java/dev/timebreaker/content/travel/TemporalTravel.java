@@ -11,6 +11,7 @@ import dev.timebreaker.TBDimensions;
 import dev.timebreaker.TBLang;
 import dev.timebreaker.content.ring.Beam;
 import dev.timebreaker.content.ring.ParticleInjectorBlockEntity;
+import dev.timebreaker.content.ring.RingLocator;
 import net.createmod.catnip.lang.LangBuilder;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -23,8 +24,6 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
@@ -39,8 +38,6 @@ import net.neoforged.neoforge.event.tick.PlayerTickEvent;
  * stranded. A machine built in Day Zero only goes one way: back to the present.
  */
 public final class TemporalTravel {
-	/** How far around a chamber to look for the injector of the ring enclosing it. */
-	private static final int SEARCH_RADIUS_CHUNKS = 10;
 	public static final int SNEAK_TICKS_TO_RETURN = 60;
 
 	private static final Map<UUID, Integer> SNEAK_TICKS = new HashMap<>();
@@ -79,7 +76,7 @@ public final class TemporalTravel {
 			return;
 		}
 
-		ParticleInjectorBlockEntity injector = findRing(level, chamberPos);
+		ParticleInjectorBlockEntity injector = RingLocator.find(level, chamberPos);
 		if (injector == null) {
 			fail(player, "travel.no_ring");
 			return;
@@ -88,11 +85,16 @@ public final class TemporalTravel {
 			fail(player, "travel.low_energy");
 			return;
 		}
+		if (!(level.getBlockEntity(chamberPos) instanceof TemporalChamberBlockEntity core) || !core.isCharged()) {
+			fail(player, "travel.core_not_charged");
+			return;
+		}
 
 		ServerLevel target = level.getServer().getLevel(inPast ? Level.OVERWORLD : TBDimensions.DAY_ZERO);
 		if (target == null)
 			return;
 
+		core.spendCharge();
 		effects(level, player.position(), SoundEvents.PORTAL_TRIGGER);
 		arriveAtSurface(player, target, chamberPos);
 		effects(target, player.position(), SoundEvents.PORTAL_TRIGGER);
@@ -197,23 +199,6 @@ public final class TemporalTravel {
 		SNEAK_TICKS.remove(player.getUUID());
 		player.serverLevel().playSound(null, player.blockPosition(), SoundEvents.BEACON_DEACTIVATE, SoundSource.PLAYERS, 1f, 0.5f);
 		message(player, TBLang.translate(Outcome.STRAND.langKey()).style(ChatFormatting.RED));
-	}
-
-	@Nullable
-	private static ParticleInjectorBlockEntity findRing(ServerLevel level, BlockPos pos) {
-		int chunkX = pos.getX() >> 4;
-		int chunkZ = pos.getZ() >> 4;
-		for (int dx = -SEARCH_RADIUS_CHUNKS; dx <= SEARCH_RADIUS_CHUNKS; dx++) {
-			for (int dz = -SEARCH_RADIUS_CHUNKS; dz <= SEARCH_RADIUS_CHUNKS; dz++) {
-				LevelChunk chunk = level.getChunkSource().getChunkNow(chunkX + dx, chunkZ + dz);
-				if (chunk == null)
-					continue;
-				for (BlockEntity blockEntity : chunk.getBlockEntities().values())
-					if (blockEntity instanceof ParticleInjectorBlockEntity injector && injector.ringContains(pos))
-						return injector;
-			}
-		}
-		return null;
 	}
 
 	private static void arriveAtSurface(ServerPlayer player, ServerLevel target, BlockPos pos) {

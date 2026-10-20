@@ -1,6 +1,93 @@
 {
-  "variants": {
-    "axis=x": { "model": "timebreaker:block/beam_pipe", "x": 90, "y": 90 },
-    "axis=z": { "model": "timebreaker:block/beam_pipe", "x": 90 }
-  }
+  "multipart": [
+    {
+      "when": {
+        "shape": "x"
+      },
+      "apply": {
+        "model": "timebreaker:block/beam_pipe_window",
+        "x": 90,
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "shape": "z"
+      },
+      "apply": {
+        "model": "timebreaker:block/beam_pipe_window",
+        "x": 90
+      }
+    },
+    {
+      "when": {
+        "shape": "y"
+      },
+      "apply": {
+        "model": "timebreaker:block/beam_pipe_window"
+      }
+    },
+    {
+      "when": {
+        "shape": "bent"
+      },
+      "apply": {
+        "model": "create:block/fluid_pipe/casing"
+      }
+    },
+    {
+      "when": {
+        "shape": "bent",
+        "north": "true"
+      },
+      "apply": {
+        "model": "create:block/fluid_pipe/connection/north"
+      }
+    },
+    {
+      "when": {
+        "shape": "bent",
+        "east": "true"
+      },
+      "apply": {
+        "model": "create:block/fluid_pipe/connection/east"
+      }
+    },
+    {
+      "when": {
+        "shape": "bent",
+        "south": "true"
+      },
+      "apply": {
+        "model": "create:block/fluid_pipe/connection/south"
+      }
+    },
+    {
+      "when": {
+        "shape": "bent",
+        "west": "true"
+      },
+      "apply": {
+        "model": "create:block/fluid_pipe/connection/west"
+      }
+    },
+    {
+      "when": {
+        "shape": "bent",
+        "up": "true"
+      },
+      "apply": {
+        "model": "create:block/fluid_pipe/connection/up"
+      }
+    },
+    {
+      "when": {
+        "shape": "bent",
+        "down": "true"
+      },
+      "apply": {
+        "model": "create:block/fluid_pipe/connection/down"
+      }
+    }
+  ]
 }

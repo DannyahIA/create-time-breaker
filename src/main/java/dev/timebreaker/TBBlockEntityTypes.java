@@ -8,6 +8,8 @@ import com.tterrag.registrate.util.entry.BlockEntityEntry;
 import dev.timebreaker.content.ring.ParticleInjectorBlockEntity;
 import dev.timebreaker.content.ring.ParticleInjectorRenderer;
 import dev.timebreaker.content.ring.RFCavityBlockEntity;
+import dev.timebreaker.content.travel.TemporalChamberBlockEntity;
+import dev.timebreaker.content.travel.TemporalChamberRenderer;
 
 public class TBBlockEntityTypes {
 	private static final CreateRegistrate REGISTRATE = TimeBreaker.REGISTRATE;
@@ -23,6 +25,12 @@ public class TBBlockEntityTypes {
 		.blockEntity("particle_injector", ParticleInjectorBlockEntity::new)
 		.validBlocks(TBBlocks.PARTICLE_INJECTOR)
 		.renderer(() -> ParticleInjectorRenderer::new)
+		.register();
+
+	public static final BlockEntityEntry<TemporalChamberBlockEntity> TEMPORAL_CHAMBER = REGISTRATE
+		.blockEntity("temporal_chamber", TemporalChamberBlockEntity::new)
+		.validBlocks(TBBlocks.TEMPORAL_CHAMBER)
+		.renderer(() -> TemporalChamberRenderer::new)
 		.register();
 
 	public static void register() {}

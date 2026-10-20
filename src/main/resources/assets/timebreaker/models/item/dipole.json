@@ -1,3 +1,12 @@
 {
-  "parent": "timebreaker:block/dipole"
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "particle": "create:block/copper_casing",
+    "north": "create:block/copper_casing",
+    "south": "create:block/copper_casing",
+    "east": "create:block/encased_pipe",
+    "west": "create:block/encased_pipe",
+    "up": "create:block/copper_casing",
+    "down": "create:block/copper_casing"
+  }
 }

@@ -63,6 +63,8 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 	private long lastRewindTicks;
 	private int lastRewindBlocks;
 
+	@Nullable
+	private List<Vec3> smoothBeamPath;
 	// Client only: position of the beam's head along beamPath, in segments, and how far it moves per tick.
 	private float beamHead;
 	private float beamSpeed;
@@ -210,7 +212,19 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 
 	private void setBeamPath(List<BlockPos> path) {
 		beamPath = path;
+		smoothBeamPath = null;
 		invalidateRenderBoundingBox();
+	}
+
+	/** The beam path as a rounded loop, relative to this injector, for the renderer. Client only. */
+	public List<Vec3> getSmoothBeamPath() {
+		if (smoothBeamPath == null) {
+			List<Vec3> centers = beamPath.stream()
+				.map(pos -> Vec3.atCenterOf(pos.subtract(worldPosition)))
+				.toList();
+			smoothBeamPath = centers.size() < 3 ? centers : BeamGeometry.smoothLoop(centers, 2);
+		}
+		return smoothBeamPath;
 	}
 
 	/** The beam renders along the whole ring, so it must stay visible while any of the ring is on screen. */
@@ -385,7 +399,7 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 			.forGoggles(tooltip);
 
 		Object detail = switch (status) {
-			case OPEN, UNFOCUSED -> problem == null ? "?" : problem.toShortString();
+			case OPEN, BRANCHED, NOT_FLAT, UNBENT, UNFOCUSED -> problem == null ? "?" : problem.toShortString();
 			case TOO_SMALL -> RingScanner.MIN_SEGMENTS;
 			case TOO_LARGE -> RingScanner.MAX_SEGMENTS;
 			case CLOSED -> segmentCount;
@@ -494,9 +508,32 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 			TBLang.translate("gui.goggles.beam.cannot_cross")
 				.style(ChatFormatting.GOLD)
 				.forGoggles(tooltip, 1);
+		addNextLevelHint(tooltip, usableField, maxEnergy);
 		if (!injecting)
 			TBLang.translate("gui.goggles.beam.idle")
 				.style(ChatFormatting.DARK_GRAY)
 				.forGoggles(tooltip, 1);
+	}
+
+	/** Tells the player what the ring is missing for the next level it can't reach yet, or that it never will. */
+	private void addNextLevelHint(List<Component> tooltip, float usableField, float maxEnergy) {
+		float ringLimit = Beam.maxField(segmentCount);
+		String level;
+		float needed;
+		if (maxEnergy < Beam.REWIND) {
+			level = "rewind";
+			needed = Beam.fieldForEquilibrium(Beam.REWIND, diameter);
+		} else if (!Beam.canCrossUnstableZone(usableField, diameter)) {
+			level = "day_zero";
+			needed = Beam.fieldToCrossUnstableZone(diameter);
+		} else {
+			return;
+		}
+
+		(needed <= ringLimit
+			? TBLang.translate("gui.goggles.beam.next." + level, (int) Math.ceil(needed), Math.round(usableField))
+			: TBLang.translate("gui.goggles.beam.next." + level + "_too_small"))
+			.style(ChatFormatting.GOLD)
+			.forGoggles(tooltip, 1);
 	}
 }

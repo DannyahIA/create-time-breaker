@@ -1,10 +1,13 @@
 package dev.timebreaker.ponder;
 
+import java.util.List;
+
 import com.simibubi.create.foundation.ponder.CreateSceneBuilder;
 import com.tterrag.registrate.util.entry.ItemProviderEntry;
 import com.tterrag.registrate.util.entry.RegistryEntry;
 
 import dev.timebreaker.TBBlocks;
+import dev.timebreaker.content.ring.BeamConductor;
 import dev.timebreaker.content.ring.BeamPipeBlock;
 import dev.timebreaker.content.ring.EncasedBeamPipeBlock;
 import dev.timebreaker.content.ring.RFCavityBlock;
@@ -27,6 +30,10 @@ public class TBPonderScenes {
 			.addStoryBoard("ring/assembly", TBPonderScenes::ringAssembly);
 	}
 
+	private static BlockState straightPipe(Direction.Axis axis) {
+		return BeamPipeBlock.withSides(TBBlocks.BEAM_PIPE.getDefaultState(), BeamConductor.straight(axis));
+	}
+
 	public static void ringAssembly(SceneBuilder builder, SceneBuildingUtil util) {
 		CreateSceneBuilder scene = new CreateSceneBuilder(builder);
 		scene.title("ring_assembly", "Building an Accelerator Ring");
@@ -40,48 +47,57 @@ public class TBPonderScenes {
 		BlockPos injector = util.grid().at(1, 1, 4);
 
 		// The schematic holds the finished ring; start from bare pipe where the encased pieces go.
-		BlockState pipeX = TBBlocks.BEAM_PIPE.getDefaultState().setValue(BeamPipeBlock.AXIS, Direction.Axis.X);
-		BlockState pipeZ = TBBlocks.BEAM_PIPE.getDefaultState().setValue(BeamPipeBlock.AXIS, Direction.Axis.Z);
+		BlockState pipeX = straightPipe(Direction.Axis.X);
+		BlockState pipeZ = straightPipe(Direction.Axis.Z);
 		BlockState quadrupole = TBBlocks.QUADRUPOLE.getDefaultState().setValue(EncasedBeamPipeBlock.AXIS, Direction.Axis.X);
 		BlockState rfCavity = TBBlocks.RF_CAVITY.getDefaultState().setValue(RFCavityBlock.BEAM_AXIS, Direction.Axis.Z);
 		scene.world().setBlock(quadNorth, pipeX, false);
 		scene.world().setBlock(quadSouth, pipeX, false);
 		scene.world().setBlock(cavity, pipeZ, false);
+
+		BlockPos[] corners = { util.grid().at(2, 1, 2), util.grid().at(6, 1, 2), util.grid().at(6, 1, 6), util.grid().at(2, 1, 6) };
+		List<List<Direction>> cornerSides = List.of(
+			List.of(Direction.EAST, Direction.SOUTH), List.of(Direction.WEST, Direction.SOUTH),
+			List.of(Direction.WEST, Direction.NORTH), List.of(Direction.EAST, Direction.NORTH));
+		for (int i = 0; i < corners.length; i++)
+			scene.world().setBlock(corners[i], BeamPipeBlock.withSides(TBBlocks.BEAM_PIPE.getDefaultState(), cornerSides.get(i)), false);
 		scene.idle(15);
 
-		Selection northPipes = util.select().fromTo(3, 1, 2, 5, 1, 2);
-		scene.world().showSection(northPipes, Direction.DOWN);
+		Selection northRow = util.select().fromTo(2, 1, 2, 6, 1, 2);
+		scene.world().showSection(northRow, Direction.DOWN);
 		scene.idle(15);
-		scene.overlay().showText(70)
-			.text("Beam Pipes carry the beam, but only in a straight line")
-			.pointAt(util.vector().topOf(quadNorth))
+		scene.overlay().showText(80)
+			.text("Beam Pipes connect to each other like fluid pipes, turning corners on their own")
+			.pointAt(util.vector().topOf(corners[1]))
 			.placeNearTarget()
 			.attachKeyFrame();
-		scene.idle(80);
+		scene.idle(90);
 
-		Selection corners = util.select().position(2, 1, 2)
-			.add(util.select().position(6, 1, 2))
-			.add(util.select().position(6, 1, 6))
-			.add(util.select().position(2, 1, 6));
-		scene.world().showSection(corners, Direction.DOWN);
-		scene.idle(15);
-		scene.overlay().showText(70)
-			.text("Every corner needs a Dipole, the magnet that bends the beam")
-			.pointAt(util.vector().topOf(6, 1, 2))
-			.placeNearTarget()
-			.attachKeyFrame();
-		scene.idle(80);
-
-		Selection rest = util.select().fromTo(6, 1, 3, 6, 1, 5)
-			.add(util.select().fromTo(3, 1, 6, 5, 1, 6))
+		Selection rest = util.select().fromTo(6, 1, 3, 6, 1, 6)
+			.add(util.select().fromTo(2, 1, 6, 5, 1, 6))
 			.add(util.select().fromTo(2, 1, 3, 2, 1, 5));
 		scene.world().showSection(rest, Direction.DOWN);
 		scene.idle(15);
 		scene.overlay().showText(70)
-			.text("Close the loop on a single level. A ring needs at least 12 pieces")
+			.text("Close the loop on a single level. A ring needs at least 12 pieces, and can be as round as you like")
 			.pointAt(util.vector().topOf(6, 1, 4))
 			.placeNearTarget();
 		scene.idle(80);
+
+		scene.overlay().showControls(util.vector().topOf(corners[0]), Pointing.DOWN, 40)
+			.rightClick()
+			.withItem(TBBlocks.DIPOLE.asStack());
+		scene.idle(7);
+		for (int i = 0; i < corners.length; i++) {
+			scene.world().setBlock(corners[i], BeamPipeBlock.withSides(TBBlocks.DIPOLE.getDefaultState(), cornerSides.get(i)), true);
+			scene.idle(5);
+		}
+		scene.overlay().showText(90)
+			.text("Every bend needs a Dipole at most two pieces away. Encase a pipe with one to bend the beam")
+			.pointAt(util.vector().topOf(corners[0]))
+			.placeNearTarget()
+			.attachKeyFrame();
+		scene.idle(100);
 
 		scene.overlay().showControls(util.vector().topOf(quadNorth), Pointing.DOWN, 40)
 			.rightClick()

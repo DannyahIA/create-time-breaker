@@ -10,15 +10,17 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * Follows the beam through a ring of conductors lying flat on one Y level.
- * Every conductor has two openings, so the walk just keeps leaving through the opening it didn't come in by.
- * The ring is closed when that leads back to the start, with each neighbour opening toward the piece before it.
+ * Follows the beam through a ring of conductors. A piece of a ring has exactly two openings, so the walk
+ * keeps leaving through the opening it didn't come in by. The ring is closed when that leads back to the start,
+ * with each neighbour opening toward the piece before it. Pipes can bend anywhere, so rings can be round.
  */
 public final class RingScanner {
 	public static final int MIN_SEGMENTS = 12;
 	public static final int MAX_SEGMENTS = 1024;
 	/** Most segments the beam can travel without a quadrupole before it spreads into the pipe walls. */
 	public static final int MAX_UNFOCUSED_RUN = 12;
+	/** How far along the ring, in pieces, a dipole's field reaches to bend the beam. */
+	public static final int DIPOLE_REACH = 2;
 
 	private RingScanner() {}
 
@@ -29,16 +31,22 @@ public final class RingScanner {
 		if (!(startState.getBlock() instanceof BeamConductor startConductor))
 			return RingScan.failure(RingScan.Status.NO_RING, null);
 
+		List<Direction> sides = startConductor.beamSides(startState);
+		RingScan.Status shapeProblem = checkOpenings(sides);
+		if (shapeProblem != null)
+			return RingScan.failure(shapeProblem, start);
+
 		List<BlockPos> segments = new ArrayList<>();
 		List<Element> elements = new ArrayList<>();
+		List<Boolean> bends = new ArrayList<>();
 		BlockPos current = start;
 		BeamConductor conductor = startConductor;
-		BlockState state = startState;
-		Direction exit = conductor.beamSides(state).get(0);
+		Direction exit = sides.get(0);
 
 		while (true) {
 			segments.add(current);
 			elements.add(conductor.element());
+			bends.add(sides.get(0) != sides.get(1).getOpposite());
 			if (segments.size() > MAX_SEGMENTS)
 				return RingScan.failure(RingScan.Status.TOO_LARGE, null);
 
@@ -53,21 +61,55 @@ public final class RingScanner {
 			if (next.equals(start))
 				break;
 
-			List<Direction> sides = nextConductor.beamSides(nextState);
+			sides = nextConductor.beamSides(nextState);
+			shapeProblem = checkOpenings(sides);
+			if (shapeProblem != null)
+				return RingScan.failure(shapeProblem, next);
 			exit = sides.get(0) == entry ? sides.get(1) : sides.get(0);
 			current = next;
 			conductor = nextConductor;
-			state = nextState;
 		}
 
 		if (segments.size() < MIN_SEGMENTS)
 			return RingScan.failure(RingScan.Status.TOO_SMALL, null);
+
+		for (BlockPos segment : segments)
+			if (segment.getY() != start.getY())
+				return RingScan.failure(RingScan.Status.NOT_FLAT, segment);
+
+		BlockPos unbent = findUnbentSegment(segments, elements, bends);
+		if (unbent != null)
+			return RingScan.failure(RingScan.Status.UNBENT, unbent);
 
 		BlockPos unfocused = findUnfocusedSegment(segments, elements);
 		if (unfocused != null)
 			return RingScan.failure(RingScan.Status.UNFOCUSED, unfocused);
 
 		return measureCavities(level, segments, elements);
+	}
+
+	/** A ring piece must open on exactly two sides: more is a junction, fewer is a dead end. */
+	private static RingScan.Status checkOpenings(List<Direction> sides) {
+		if (sides.size() > 2)
+			return RingScan.Status.BRANCHED;
+		if (sides.size() < 2)
+			return RingScan.Status.OPEN;
+		return null;
+	}
+
+	/** Returns the first bend with no dipole within {@link #DIPOLE_REACH} pieces along the ring, or null. */
+	private static BlockPos findUnbentSegment(List<BlockPos> segments, List<Element> elements, List<Boolean> bends) {
+		int size = segments.size();
+		for (int i = 0; i < size; i++) {
+			if (!bends.get(i))
+				continue;
+			boolean covered = false;
+			for (int offset = -DIPOLE_REACH; offset <= DIPOLE_REACH && !covered; offset++)
+				covered = elements.get(Math.floorMod(i + offset, size)) == Element.DIPOLE;
+			if (!covered)
+				return segments.get(i);
+		}
+		return null;
 	}
 
 	/** Returns the middle of the longest run without a quadrupole if that run is too long, or null. */

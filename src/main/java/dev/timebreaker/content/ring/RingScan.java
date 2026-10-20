@@ -13,7 +13,7 @@ import net.minecraft.core.BlockPos;
  * @param totalField      field the RF cavities push into the beam, after phase sync and reversed cavities
  * @param phaseSync       slowest cavity speed over the fastest, 1 when all cavities spin at the same RPM
  * @param reversedCavities cavities spinning against the rest, which push the beam backwards
- * @param problem         the position where the walk failed, for open or unfocused rings
+ * @param problem         the position where the ring breaks the rules, when there is one to point at
  */
 public record RingScan(Status status, List<BlockPos> segments, int diameter, int cavityCount, float totalField,
 					   float phaseSync, int reversedCavities, @Nullable BlockPos problem) {
@@ -21,6 +21,9 @@ public record RingScan(Status status, List<BlockPos> segments, int diameter, int
 	public enum Status {
 		NO_RING,
 		OPEN,
+		BRANCHED,
+		NOT_FLAT,
+		UNBENT,
 		UNFOCUSED,
 		TOO_SMALL,
 		TOO_LARGE,
