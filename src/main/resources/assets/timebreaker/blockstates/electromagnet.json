@@ -1,0 +1,6 @@
+{
+  "variants": {
+    "active=false": { "model": "timebreaker:block/electromagnet" },
+    "active=true": { "model": "timebreaker:block/electromagnet_active" }
+  }
+}

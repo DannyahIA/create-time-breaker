@@ -1,0 +1,497 @@
+package dev.timebreaker.content.ring;
+
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+
+import org.jetbrains.annotations.Nullable;
+
+import com.simibubi.create.api.equipment.goggles.IHaveGoggleInformation;
+import com.simibubi.create.foundation.blockEntity.SmartBlockEntity;
+import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
+
+import dev.timebreaker.TBBlocks;
+import dev.timebreaker.TBLang;
+import dev.timebreaker.content.rewind.RewindRegion;
+import dev.timebreaker.content.rewind.TemporalRecorder;
+import dev.timebreaker.content.travel.TemporalTravel;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import it.unimi.dsi.fastutil.longs.LongSet;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.particles.ParticleOptions;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
+
+public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHaveGoggleInformation {
+
+	private RingScan.Status status = RingScan.Status.NO_RING;
+	private int segmentCount;
+	private int diameter;
+	private int dynamoCount;
+	private float totalField;
+	@Nullable
+	private BlockPos problem;
+
+	// Server only: segments this injector switched on, so they can be switched off when the ring breaks.
+	private List<BlockPos> activeSegments = List.of();
+	// Segments of the closed ring in walking order. Synced so the client can draw the beam along them.
+	private List<BlockPos> beamPath = List.of();
+	// Server only: columns enclosed by the ring, for finding chambers inside it.
+	private LongSet ringInterior = new LongOpenHashSet();
+
+	private final Beam beam = new Beam();
+	private boolean injecting;
+	private float syncedEnergy;
+	private boolean syncedInjecting;
+
+	// Server only: history of the area inside the ring, for rewinding.
+	private final TemporalRecorder recorder = new TemporalRecorder();
+	private boolean recording;
+	private boolean regionTooLarge;
+	private long oldestSnapshotTime = -1;
+	@Nullable
+	private TemporalRecorder.Status lastDischarge;
+	private long lastRewindTicks;
+	private int lastRewindBlocks;
+
+	// Client only: position of the beam's head along beamPath, in segments.
+	private float beamHead;
+
+	public ParticleInjectorBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
+		super(type, pos, state);
+		setLazyTickRate(20);
+	}
+
+	@Override
+	public void addBehaviours(List<BlockEntityBehaviour> behaviours) {}
+
+	@Override
+	public void tick() {
+		super.tick();
+		if (level == null)
+			return;
+		if (level.isClientSide) {
+			spawnBeamParticles();
+			return;
+		}
+		tickBeam();
+		tickRecorder();
+	}
+
+	@Override
+	public void lazyTick() {
+		super.lazyTick();
+		if (level == null || level.isClientSide)
+			return;
+		boolean ringChanged = rescan();
+		boolean beamChanged = Math.abs(beam.getEnergy() - syncedEnergy) >= 1 || injecting != syncedInjecting;
+		if (ringChanged || beamChanged)
+			sync();
+	}
+
+	private void tickBeam() {
+		// Freeze the beam until the whole ring is loaded again.
+		if (status == RingScan.Status.UNLOADED)
+			return;
+
+		injecting = level.hasNeighborSignal(worldPosition);
+		Beam.Band bandBefore = beam.getBand();
+		int ringDiameter = status == RingScan.Status.CLOSED ? diameter : 0;
+		boolean quenched = beam.tick(Beam.effectiveField(totalField, segmentCount), ringDiameter, injecting);
+		if (quenched)
+			quench();
+		if (quenched || beam.getBand() != bandBefore)
+			sync();
+	}
+
+	/** The ring records the area inside it for as long as it is closed and fed by spinning dynamos. */
+	private void tickRecorder() {
+		boolean nowRecording = status == RingScan.Status.CLOSED && totalField > 0 && recorder.hasRegion();
+		boolean historyChanged = recorder.tick(level, level.getGameTime(), nowRecording);
+		long oldest = recorder.getOldestSnapshotTime();
+		if (!historyChanged && nowRecording == recording && oldest == oldestSnapshotTime)
+			return;
+		recording = nowRecording;
+		oldestSnapshotTime = oldest;
+		sync();
+	}
+
+	/** Called by a temporal discharger: spends the beam to rewind the area inside the ring. */
+	public void discharge(BlockPos dischargerPos) {
+		if (level == null || level.isClientSide)
+			return;
+
+		long reach = status == RingScan.Status.CLOSED ? Beam.rewindReachTicks(beam.getEnergy()) : 0;
+		TemporalRecorder.Result result = reach > 0
+			? recorder.rewind(level, level.getGameTime(), reach)
+			: new TemporalRecorder.Result(TemporalRecorder.Status.NO_ENERGY, 0, 0);
+		lastDischarge = result.status();
+
+		if (result.status() != TemporalRecorder.Status.OK) {
+			level.playSound(null, dischargerPos, SoundEvents.DISPENSER_FAIL, SoundSource.BLOCKS, 1f, 0.8f);
+			sync();
+			return;
+		}
+
+		beam.reset();
+		lastRewindTicks = result.rewoundTicks();
+		lastRewindBlocks = result.changedBlocks();
+		oldestSnapshotTime = recorder.getOldestSnapshotTime();
+		rewindEffects();
+		sync();
+	}
+
+	private void rewindEffects() {
+		if (!(level instanceof ServerLevel serverLevel))
+			return;
+		serverLevel.playSound(null, worldPosition, SoundEvents.BEACON_DEACTIVATE, SoundSource.BLOCKS, 2f, 0.5f);
+		RewindRegion region = recorder.getRegion();
+		if (region == null)
+			return;
+		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+		for (int i = 0; i < 60; i++) {
+			region.setPos(level.random.nextInt(region.size()), pos);
+			serverLevel.sendParticles(ParticleTypes.REVERSE_PORTAL, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
+				4, 0.3, 0.3, 0.3, 0.05);
+		}
+	}
+
+	/** Returns whether anything shown to players changed. */
+	private boolean rescan() {
+		BlockPos front = worldPosition.relative(getBlockState().getValue(ParticleInjectorBlock.FACING));
+		RingScan scan = RingScanner.scan(level, front);
+
+		boolean pathChanged = false;
+		// A half-loaded ring can't be judged, so leave the segments and the beam as they are until it loads.
+		if (scan.status() != RingScan.Status.UNLOADED) {
+			// Handle a lost ring here, while beamPath still holds the old segments for the quench effects.
+			if (scan.status() != RingScan.Status.CLOSED && beam.tick(0, 0, false))
+				quench();
+			updateSegments(scan.isPowered() ? scan.segments() : List.of());
+			pathChanged = !beamPath.equals(scan.segments());
+			beamPath = scan.segments();
+			recorder.setRing(level, scan.segments(), scan.diameter());
+			if (pathChanged)
+				ringInterior = beamPath.isEmpty() ? new LongOpenHashSet() : new LongOpenHashSet(RewindRegion.interiorColumns(beamPath));
+		}
+
+		boolean tooLarge = scan.status() == RingScan.Status.CLOSED && !recorder.hasRegion();
+		boolean changed = pathChanged
+			|| regionTooLarge != tooLarge
+			|| status != scan.status()
+			|| segmentCount != scan.segments().size()
+			|| diameter != scan.diameter()
+			|| dynamoCount != scan.dynamoCount()
+			|| totalField != scan.totalField()
+			|| !Objects.equals(problem, scan.problem());
+
+		status = scan.status();
+		segmentCount = scan.segments().size();
+		diameter = scan.diameter();
+		dynamoCount = scan.dynamoCount();
+		totalField = scan.totalField();
+		problem = scan.problem();
+		regionTooLarge = tooLarge;
+		return changed;
+	}
+
+	private void updateSegments(List<BlockPos> segments) {
+		Set<BlockPos> stillActive = new HashSet<>(segments);
+		for (BlockPos pos : activeSegments)
+			if (!stillActive.contains(pos))
+				setSegmentActive(pos, false);
+		for (BlockPos pos : segments)
+			setSegmentActive(pos, true);
+		activeSegments = segments;
+	}
+
+	private void setSegmentActive(BlockPos pos, boolean active) {
+		if (!level.isLoaded(pos))
+			return;
+		BlockState state = level.getBlockState(pos);
+		if (!state.is(TBBlocks.ELECTROMAGNET.get()) || state.getValue(ElectromagnetBlock.ACTIVE) == active)
+			return;
+		level.setBlock(pos, state.setValue(ElectromagnetBlock.ACTIVE, active), Block.UPDATE_CLIENTS);
+	}
+
+	/**
+	 * The beam blew out of the ring. Anyone this machine sent to Day Zero is stranded there.
+	 * Temporal fractures will open here later; for now it is only noise and sparks.
+	 */
+	private void quench() {
+		if (!(level instanceof ServerLevel serverLevel))
+			return;
+		TemporalTravel.strandTravellers(serverLevel.getServer(), level.dimension(), worldPosition);
+		serverLevel.playSound(null, worldPosition, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.BLOCKS, 2f, 0.6f);
+		for (int i = 0; i < beamPath.size(); i += 3) {
+			Vec3 at = Vec3.atCenterOf(beamPath.get(i)).add(0, 0.7, 0);
+			serverLevel.sendParticles(ParticleTypes.ELECTRIC_SPARK, at.x, at.y, at.z, 6, 0.3, 0.3, 0.3, 0.3);
+			serverLevel.sendParticles(ParticleTypes.LARGE_SMOKE, at.x, at.y, at.z, 1, 0.2, 0.2, 0.2, 0.02);
+		}
+	}
+
+	private void sync() {
+		syncedEnergy = beam.getEnergy();
+		syncedInjecting = injecting;
+		sendData();
+		setChanged();
+	}
+
+	private void spawnBeamParticles() {
+		float energy = beam.getEnergy();
+		int size = beamPath.size();
+		if (energy <= 0 || size < 2)
+			return;
+
+		ParticleOptions particle = switch (beam.getBand()) {
+			case UNSTABLE -> ParticleTypes.ELECTRIC_SPARK;
+			case DAY_ZERO -> ParticleTypes.REVERSE_PORTAL;
+			default -> ParticleTypes.END_ROD;
+		};
+		float speed = Mth.clamp(energy / 400f, 0.2f, 8f);
+		float start = beamHead;
+		beamHead = (beamHead + speed) % size;
+
+		// One particle per segment crossed keeps the trail continuous at high speed.
+		int steps = Math.max(1, Mth.ceil(speed));
+		for (int i = 1; i <= steps; i++) {
+			float along = (start + speed * i / steps) % size;
+			int index = (int) along;
+			Vec3 from = Vec3.atCenterOf(beamPath.get(index));
+			Vec3 to = Vec3.atCenterOf(beamPath.get((index + 1) % size));
+			Vec3 at = from.lerp(to, along - index);
+			level.addParticle(particle, at.x, at.y + 0.7, at.z, 0, 0, 0);
+		}
+	}
+
+	@Override
+	public void destroy() {
+		super.destroy();
+		if (!(level instanceof ServerLevel serverLevel))
+			return;
+		updateSegments(List.of());
+		TemporalTravel.strandTravellers(serverLevel.getServer(), level.dimension(), worldPosition);
+	}
+
+	@Override
+	protected void write(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
+		super.write(tag, registries, clientPacket);
+		tag.putString("Status", status.name());
+		tag.putInt("Segments", segmentCount);
+		tag.putInt("Diameter", diameter);
+		tag.putInt("Dynamos", dynamoCount);
+		tag.putFloat("Field", totalField);
+		if (problem != null)
+			tag.putLong("Problem", problem.asLong());
+		tag.putFloat("Energy", beam.getEnergy());
+		tag.putInt("Instability", beam.getInstability());
+		tag.putBoolean("Injecting", injecting);
+		tag.putBoolean("Recording", recording);
+		tag.putBoolean("RegionTooLarge", regionTooLarge);
+		tag.putLong("OldestSnapshot", oldestSnapshotTime);
+		if (lastDischarge != null)
+			tag.putString("LastDischarge", lastDischarge.name());
+		tag.putLong("LastRewindTicks", lastRewindTicks);
+		tag.putInt("LastRewindBlocks", lastRewindBlocks);
+		if (clientPacket)
+			tag.putLongArray("BeamPath", toLongs(beamPath));
+		else
+			tag.putLongArray("ActiveSegments", toLongs(activeSegments));
+	}
+
+	@Override
+	protected void read(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
+		super.read(tag, registries, clientPacket);
+		status = parseStatus(tag.getString("Status"));
+		segmentCount = tag.getInt("Segments");
+		diameter = tag.getInt("Diameter");
+		dynamoCount = tag.getInt("Dynamos");
+		totalField = tag.getFloat("Field");
+		problem = tag.contains("Problem") ? BlockPos.of(tag.getLong("Problem")) : null;
+		beam.load(tag.getFloat("Energy"), tag.getInt("Instability"));
+		injecting = tag.getBoolean("Injecting");
+		recording = tag.getBoolean("Recording");
+		regionTooLarge = tag.getBoolean("RegionTooLarge");
+		oldestSnapshotTime = tag.contains("OldestSnapshot") ? tag.getLong("OldestSnapshot") : -1;
+		lastDischarge = tag.contains("LastDischarge") ? parseDischarge(tag.getString("LastDischarge")) : null;
+		lastRewindTicks = tag.getLong("LastRewindTicks");
+		lastRewindBlocks = tag.getInt("LastRewindBlocks");
+		if (clientPacket)
+			beamPath = fromLongs(tag.getLongArray("BeamPath"));
+		else
+			activeSegments = fromLongs(tag.getLongArray("ActiveSegments"));
+	}
+
+	private static long[] toLongs(List<BlockPos> positions) {
+		return positions.stream().mapToLong(BlockPos::asLong).toArray();
+	}
+
+	private static List<BlockPos> fromLongs(long[] longs) {
+		return Arrays.stream(longs).mapToObj(BlockPos::of).toList();
+	}
+
+	private static RingScan.Status parseStatus(String name) {
+		try {
+			return RingScan.Status.valueOf(name);
+		} catch (IllegalArgumentException e) {
+			return RingScan.Status.NO_RING;
+		}
+	}
+
+	@Nullable
+	private static TemporalRecorder.Status parseDischarge(String name) {
+		try {
+			return TemporalRecorder.Status.valueOf(name);
+		} catch (IllegalArgumentException e) {
+			return null;
+		}
+	}
+
+	public float getBeamEnergy() {
+		return beam.getEnergy();
+	}
+
+	public Beam.Band getBeamBand() {
+		return beam.getBand();
+	}
+
+	/** Whether the position is inside this injector's closed ring, within the height a rewind would cover. Server only. */
+	public boolean ringContains(BlockPos pos) {
+		if (status != RingScan.Status.CLOSED || beamPath.isEmpty())
+			return false;
+		if (Math.abs(pos.getY() - beamPath.get(0).getY()) > RewindRegion.MAX_HALF_HEIGHT)
+			return false;
+		return ringInterior.contains(BlockPos.asLong(pos.getX(), 0, pos.getZ()));
+	}
+
+	@Nullable
+	public TemporalRecorder.Status getLastDischarge() {
+		return lastDischarge;
+	}
+
+	@Override
+	public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
+		TBLang.translate("gui.goggles.ring")
+			.forGoggles(tooltip);
+
+		Object detail = switch (status) {
+			case OPEN, BRANCHED -> problem == null ? "?" : problem.toShortString();
+			case TOO_SMALL -> RingScanner.MIN_SEGMENTS;
+			case TOO_LARGE -> RingScanner.MAX_SEGMENTS;
+			case CLOSED -> segmentCount;
+			default -> "";
+		};
+		TBLang.translate(status.langKey(), detail)
+			.style(status == RingScan.Status.CLOSED ? ChatFormatting.GREEN : ChatFormatting.GOLD)
+			.forGoggles(tooltip, 1);
+
+		if (status != RingScan.Status.CLOSED)
+			return true;
+
+		float usableField = Beam.effectiveField(totalField, segmentCount);
+		TBLang.translate("gui.goggles.ring.diameter", diameter)
+			.style(ChatFormatting.GRAY)
+			.forGoggles(tooltip, 1);
+		TBLang.translate("gui.goggles.ring.dynamos", dynamoCount)
+			.style(ChatFormatting.GRAY)
+			.forGoggles(tooltip, 1);
+		(usableField < totalField
+			? TBLang.translate("gui.goggles.ring.field_capped", Math.round(totalField), Math.round(usableField))
+			: TBLang.translate("gui.goggles.ring.field", Math.round(totalField)))
+			.style(totalField > 0 ? ChatFormatting.LIGHT_PURPLE : ChatFormatting.DARK_GRAY)
+			.forGoggles(tooltip, 1);
+
+		addBeamTooltip(tooltip, usableField);
+		addRewindTooltip(tooltip);
+		return true;
+	}
+
+	private void addRewindTooltip(List<Component> tooltip) {
+		TBLang.translate("gui.goggles.rewind")
+			.forGoggles(tooltip);
+
+		if (regionTooLarge) {
+			TBLang.translate("gui.goggles.rewind.too_large")
+				.style(ChatFormatting.GOLD)
+				.forGoggles(tooltip, 1);
+			return;
+		}
+
+		if (!recording) {
+			TBLang.translate("gui.goggles.rewind.paused")
+				.style(ChatFormatting.DARK_GRAY)
+				.forGoggles(tooltip, 1);
+		} else {
+			long recorded = oldestSnapshotTime < 0 ? 0 : level.getGameTime() - oldestSnapshotTime;
+			TBLang.translate("gui.goggles.rewind.history", TBLang.formatTicks(recorded))
+				.style(ChatFormatting.GRAY)
+				.forGoggles(tooltip, 1);
+		}
+
+		long reach = Beam.rewindReachTicks(beam.getEnergy());
+		if (reach > 0)
+			TBLang.translate("gui.goggles.rewind.reach", TBLang.formatTicks(reach))
+				.style(ChatFormatting.GREEN)
+				.forGoggles(tooltip, 1);
+
+		if (lastDischarge == TemporalRecorder.Status.OK)
+			TBLang.translate("gui.goggles.rewind.last", TBLang.formatTicks(lastRewindTicks), lastRewindBlocks)
+				.style(ChatFormatting.GRAY)
+				.forGoggles(tooltip, 1);
+		else if (lastDischarge != null)
+			TBLang.translate(lastDischarge.langKey())
+				.style(ChatFormatting.GOLD)
+				.forGoggles(tooltip, 1);
+	}
+
+	private void addBeamTooltip(List<Component> tooltip, float usableField) {
+		TBLang.translate("gui.goggles.beam")
+			.forGoggles(tooltip);
+
+		float maxEnergy = Beam.equilibrium(usableField, diameter);
+		TBLang.translate("gui.goggles.beam.energy", Math.round(beam.getEnergy()), Math.round(maxEnergy))
+			.style(ChatFormatting.AQUA)
+			.forGoggles(tooltip, 1);
+
+		Beam.Band band = beam.getBand();
+		ChatFormatting bandColor = switch (band) {
+			case NONE -> ChatFormatting.DARK_GRAY;
+			case REWIND -> ChatFormatting.GREEN;
+			case UNSTABLE -> ChatFormatting.RED;
+			case DAY_ZERO -> ChatFormatting.LIGHT_PURPLE;
+		};
+		TBLang.translate(band.langKey())
+			.style(bandColor)
+			.forGoggles(tooltip, 1);
+
+		if (band == Beam.Band.UNSTABLE)
+			TBLang.translate("gui.goggles.beam.stability", Math.round(beam.getStability() * 100))
+				.style(ChatFormatting.RED)
+				.forGoggles(tooltip, 1);
+		if (band == Beam.Band.DAY_ZERO)
+			TBLang.translate("gui.goggles.beam.trip_window", TBLang.formatTicks(Beam.dayZeroWindowTicks(beam.getEnergy())))
+				.style(ChatFormatting.LIGHT_PURPLE)
+				.forGoggles(tooltip, 1);
+		if (maxEnergy >= Beam.UNSTABLE && !Beam.canCrossUnstableZone(usableField, diameter))
+			TBLang.translate("gui.goggles.beam.cannot_cross")
+				.style(ChatFormatting.GOLD)
+				.forGoggles(tooltip, 1);
+		if (!injecting)
+			TBLang.translate("gui.goggles.beam.idle")
+				.style(ChatFormatting.DARK_GRAY)
+				.forGoggles(tooltip, 1);
+	}
+}

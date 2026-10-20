@@ -1,0 +1,9 @@
+{
+  "values": [
+    "timebreaker:chronal_dynamo",
+    "timebreaker:electromagnet",
+    "timebreaker:particle_injector",
+    "timebreaker:temporal_discharger",
+    "timebreaker:temporal_chamber"
+  ]
+}
