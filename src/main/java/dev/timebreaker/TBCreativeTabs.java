@@ -18,7 +18,7 @@ public class TBCreativeTabs {
 		() -> CreativeModeTab.builder()
 			.title(Component.translatable("itemGroup.timebreaker.main"))
 			.withTabsBefore(AllCreativeModeTabs.PALETTES_CREATIVE_TAB.getKey())
-			.icon(TBBlocks.CHRONAL_DYNAMO::asStack)
+			.icon(TBBlocks.RF_CAVITY::asStack)
 			.build());
 
 	public static void register(IEventBus modEventBus) {

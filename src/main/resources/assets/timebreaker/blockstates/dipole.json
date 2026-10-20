@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "facing=north": { "model": "timebreaker:block/dipole" },
+    "facing=east": { "model": "timebreaker:block/dipole", "y": 90 },
+    "facing=south": { "model": "timebreaker:block/dipole", "y": 180 },
+    "facing=west": { "model": "timebreaker:block/dipole", "y": 270 }
+  }
+}

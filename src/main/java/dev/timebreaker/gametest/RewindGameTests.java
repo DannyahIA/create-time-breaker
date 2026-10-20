@@ -1,16 +1,13 @@
 package dev.timebreaker.gametest;
 
-import java.util.ArrayList;
 import java.util.List;
 
 import dev.timebreaker.TBBlocks;
 import dev.timebreaker.TimeBreaker;
-import dev.timebreaker.content.dynamo.ChronalDynamoBlock;
 import dev.timebreaker.content.rewind.RewindRegion;
 import dev.timebreaker.content.rewind.TemporalRecorder;
 import dev.timebreaker.content.ring.Beam;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.item.ItemStack;
@@ -28,15 +25,9 @@ public class RewindGameTests {
 
 	/** Absolute positions of a 5x5 ring, which encloses a 3x3 area. */
 	private static List<BlockPos> placeRing(GameTestHelper helper) {
-		List<BlockPos> segments = new ArrayList<>();
-		for (int x = 2; x <= 6; x++)
-			for (int z = 2; z <= 6; z++)
-				if (x == 2 || x == 6 || z == 2 || z == 6) {
-					BlockPos pos = new BlockPos(x, 1, z);
-					helper.setBlock(pos, TBBlocks.ELECTROMAGNET.getDefaultState());
-					segments.add(helper.absolutePos(pos));
-				}
-		return segments;
+		return TestRings.buildFocused(helper).stream()
+			.map(helper::absolutePos)
+			.toList();
 	}
 
 	private static TemporalRecorder recordRing(GameTestHelper helper, List<BlockPos> segments) {
@@ -59,7 +50,7 @@ public class RewindGameTests {
 		BlockPos placedLater = new BlockPos(4, 1, 4);
 		BlockPos minedLater = new BlockPos(3, 1, 3);
 		BlockPos chestPos = new BlockPos(5, 1, 3);
-		BlockPos dynamoPos = new BlockPos(5, 1, 5);
+		BlockPos machinePos = new BlockPos(5, 1, 5);
 		BlockPos outside = new BlockPos(0, 1, 0);
 
 		helper.setBlock(minedLater, Blocks.STONE);
@@ -73,8 +64,7 @@ public class RewindGameTests {
 		helper.setBlock(placedLater, Blocks.GLASS);
 		helper.setBlock(minedLater, Blocks.AIR);
 		chest.clearContent();
-		helper.setBlock(dynamoPos, TBBlocks.CHRONAL_DYNAMO.getDefaultState()
-			.setValue(ChronalDynamoBlock.AXIS, Direction.Axis.X));
+		helper.setBlock(machinePos, TBBlocks.DIPOLE.getDefaultState());
 		helper.setBlock(outside, Blocks.STONE);
 
 		TemporalRecorder.Result result = recorder.rewind(helper.getLevel(), START + 100, 600);
@@ -83,7 +73,7 @@ public class RewindGameTests {
 
 		helper.assertBlockPresent(Blocks.AIR, placedLater);
 		helper.assertBlockPresent(Blocks.STONE, minedLater);
-		helper.assertBlockPresent(TBBlocks.CHRONAL_DYNAMO.get(), dynamoPos);
+		helper.assertBlockPresent(TBBlocks.DIPOLE.get(), machinePos);
 		helper.assertBlockPresent(Blocks.STONE, outside);
 		ChestBlockEntity restoredChest = helper.getBlockEntity(chestPos);
 		helper.assertTrue(restoredChest.getItem(0).is(Items.DIAMOND), "Chest contents were not rewound");

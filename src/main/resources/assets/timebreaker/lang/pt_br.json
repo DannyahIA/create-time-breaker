@@ -1,20 +1,30 @@
 {
   "itemGroup.timebreaker.main": "Create: Time Breaker",
 
-  "block.timebreaker.chronal_dynamo": "Dínamo Cronal",
-  "block.timebreaker.chronal_dynamo.tooltip.summary": "Transforma _força rotacional_ em _campo cronal_. Coloque em volta de um anel acelerador para alimentar os eletroímãs.",
-  "block.timebreaker.chronal_dynamo.tooltip.condition1": "Quando girado",
-  "block.timebreaker.chronal_dynamo.tooltip.behaviour1": "Gera um campo tão forte quanto a _velocidade do eixo_. Uma rede _sobrecarregada_ não gera nada.",
+  "block.timebreaker.beam_pipe": "Tubo do Feixe",
+  "block.timebreaker.beam_pipe.tooltip.summary": "Tubo reto de vidro por onde o _feixe_ corre. Tubos não fazem curva: os cantos precisam de um _Dipolo_.",
+  "block.timebreaker.beam_pipe.tooltip.condition1": "Quando usado com um Quadrupolo ou Cavidade RF",
+  "block.timebreaker.beam_pipe.tooltip.behaviour1": "_Encapsula_ o tubo, mantendo a direção. Use a chave inglesa agachado para tirar a carcaça.",
 
-  "block.timebreaker.electromagnet": "Eletroímã",
-  "block.timebreaker.electromagnet.tooltip.summary": "Um segmento de um _anel acelerador_. Monte um circuito fechado num único nível, com cada segmento encostando em exatamente _dois outros_ pelos lados.",
-  "block.timebreaker.electromagnet.tooltip.condition1": "Quando o anel está energizado",
-  "block.timebreaker.electromagnet.tooltip.behaviour1": "Brilha enquanto um _Injetor de Partículas_ enxerga um anel fechado alimentado por _Dínamos Cronais_ girando.",
+  "block.timebreaker.dipole": "Dipolo",
+  "block.timebreaker.dipole.tooltip.summary": "Ímã de curvatura. A _peça de canto_ do anel acelerador: abre para dois lados vizinhos.",
+  "block.timebreaker.dipole.tooltip.condition1": "Quando colocado",
+  "block.timebreaker.dipole.tooltip.behaviour1": "Gira para se ligar aos _tubos_ ao lado. Use a chave inglesa no topo para passar pelos quatro cantos.",
+
+  "block.timebreaker.quadrupole": "Quadrupolo",
+  "block.timebreaker.quadrupole.tooltip.summary": "Ímã de foco. Sem um pelo menos a cada _12 segmentos_, o feixe se espalha nas paredes do tubo e o anel não funciona.",
+  "block.timebreaker.quadrupole.tooltip.condition1": "Quando usado num Tubo do Feixe",
+  "block.timebreaker.quadrupole.tooltip.behaviour1": "Encapsula o tubo no lugar.",
+
+  "block.timebreaker.rf_cavity": "Cavidade RF",
+  "block.timebreaker.rf_cavity.tooltip.summary": "_Acelera_ o feixe com força rotacional de um _eixo vertical_. Todas as cavidades de um anel precisam girar na _mesma velocidade_ e no _mesmo sentido_.",
+  "block.timebreaker.rf_cavity.tooltip.condition1": "Quando girada",
+  "block.timebreaker.rf_cavity.tooltip.behaviour1": "Empurra um campo tão forte quanto a _velocidade do eixo_. Cavidades mais lentas tiram o anel inteiro de fase, as invertidas empurram o feixe para trás e uma rede _sobrecarregada_ não dá nada.",
 
   "block.timebreaker.particle_injector": "Injetor de Partículas",
-  "block.timebreaker.particle_injector.tooltip.summary": "Controlador de um _anel acelerador_. Coloque virado para um dos _eletroímãs_ do anel.",
+  "block.timebreaker.particle_injector.tooltip.summary": "Controlador de um _anel acelerador_. Coloque virado para uma das peças do anel.",
   "block.timebreaker.particle_injector.tooltip.condition1": "Quando visto com os óculos",
-  "block.timebreaker.particle_injector.tooltip.behaviour1": "Mostra se o anel está fechado, onde ele está quebrado e quanto _campo_ os dínamos fornecem.",
+  "block.timebreaker.particle_injector.tooltip.behaviour1": "Mostra se o anel está fechado e focado, onde ele quebra e quanto _campo_ as cavidades RF empurram.",
   "block.timebreaker.particle_injector.tooltip.condition2": "Quando recebe sinal de redstone",
   "block.timebreaker.particle_injector.tooltip.behaviour2": "Injeta partículas e _acelera_ o feixe. Cortar o sinal _descarta_ o feixe com segurança, mas um feixe que trava na _zona instável_ enquanto é injetado escapa do anel.",
 
@@ -32,15 +42,17 @@
   "timebreaker.generic.unit.field": "crônons",
 
   "timebreaker.gui.goggles.ring": "Anel acelerador:",
-  "timebreaker.gui.goggles.ring.no_ring": "Nenhum eletroímã na frente do injetor",
+  "timebreaker.gui.goggles.ring.no_ring": "Nenhuma peça de anel na frente do injetor",
   "timebreaker.gui.goggles.ring.open": "Aberto em %1$s",
-  "timebreaker.gui.goggles.ring.branched": "Ramificado em %1$s",
+  "timebreaker.gui.goggles.ring.unfocused": "Feixe se espalha perto de %1$s: coloque um Quadrupolo",
   "timebreaker.gui.goggles.ring.too_small": "Pequeno demais, precisa de pelo menos %1$s segmentos",
   "timebreaker.gui.goggles.ring.too_large": "Grande demais, no máximo %1$s segmentos",
   "timebreaker.gui.goggles.ring.unloaded": "Parte do anel está em chunks não carregados",
   "timebreaker.gui.goggles.ring.closed": "Fechado, %1$s segmentos",
   "timebreaker.gui.goggles.ring.diameter": "Diâmetro: ~%1$s blocos",
-  "timebreaker.gui.goggles.ring.dynamos": "Dínamos: %1$s",
+  "timebreaker.gui.goggles.ring.cavities": "Cavidades RF: %1$s",
+  "timebreaker.gui.goggles.ring.phase_sync": "Sincronia de fase: %1$s%%",
+  "timebreaker.gui.goggles.ring.reversed": "%1$s cavidades girando ao contrário",
   "timebreaker.gui.goggles.ring.field": "Campo total: %1$s crônons",
   "timebreaker.gui.goggles.ring.field_capped": "Campo total: %1$s crônons (útil: %2$s)",
 
@@ -76,5 +88,15 @@
   "timebreaker.travel.recalled_beam": "O feixe caiu abaixo do Dia Zero e te puxou de volta",
   "timebreaker.travel.recalled_choice": "Você soltou o passado",
   "timebreaker.travel.stranded": "A máquina falhou. Você está preso no Dia Zero: construa uma nova máquina para voltar",
-  "timebreaker.travel.returned_by_machine": "De volta ao presente"
+  "timebreaker.travel.returned_by_machine": "De volta ao presente",
+
+  "timebreaker.ponder.ring_assembly.header": "Montando um Anel Acelerador",
+  "timebreaker.ponder.ring_assembly.text_1": "Tubos do Feixe levam o feixe, mas só em linha reta",
+  "timebreaker.ponder.ring_assembly.text_2": "Todo canto precisa de um Dipolo, o ímã que faz o feixe curvar",
+  "timebreaker.ponder.ring_assembly.text_3": "Feche o circuito num único nível. Um anel precisa de pelo menos 12 peças",
+  "timebreaker.ponder.ring_assembly.text_4": "Encapsule tubos com Quadrupolos para focar o feixe. Sem um pelo menos a cada 12 peças, ele se espalha nas paredes",
+  "timebreaker.ponder.ring_assembly.text_5": "Cavidades RF aceleram o feixe com força rotacional de um eixo vertical",
+  "timebreaker.ponder.ring_assembly.text_6": "Todas as cavidades de um anel precisam girar na mesma velocidade e no mesmo sentido, senão o feixe sai de fase",
+  "timebreaker.ponder.ring_assembly.text_7": "Um Injetor de Partículas virado para o anel o controla. Olhe para ele com os Óculos para conferir o anel",
+  "timebreaker.ponder.ring_assembly.text_8": "Um sinal de redstone no injetor liga o feixe"
 }

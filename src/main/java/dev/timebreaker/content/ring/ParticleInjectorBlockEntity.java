@@ -1,10 +1,8 @@
 package dev.timebreaker.content.ring;
 
 import java.util.Arrays;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -12,7 +10,6 @@ import com.simibubi.create.api.equipment.goggles.IHaveGoggleInformation;
 import com.simibubi.create.foundation.blockEntity.SmartBlockEntity;
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
 
-import dev.timebreaker.TBBlocks;
 import dev.timebreaker.TBLang;
 import dev.timebreaker.content.rewind.RewindRegion;
 import dev.timebreaker.content.rewind.TemporalRecorder;
@@ -22,7 +19,6 @@ import it.unimi.dsi.fastutil.longs.LongSet;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -30,9 +26,9 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHaveGoggleInformation {
@@ -40,13 +36,13 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 	private RingScan.Status status = RingScan.Status.NO_RING;
 	private int segmentCount;
 	private int diameter;
-	private int dynamoCount;
+	private int cavityCount;
 	private float totalField;
+	private float phaseSync;
+	private int reversedCavities;
 	@Nullable
 	private BlockPos problem;
 
-	// Server only: segments this injector switched on, so they can be switched off when the ring breaks.
-	private List<BlockPos> activeSegments = List.of();
 	// Segments of the closed ring in walking order. Synced so the client can draw the beam along them.
 	private List<BlockPos> beamPath = List.of();
 	// Server only: columns enclosed by the ring, for finding chambers inside it.
@@ -67,8 +63,9 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 	private long lastRewindTicks;
 	private int lastRewindBlocks;
 
-	// Client only: position of the beam's head along beamPath, in segments.
+	// Client only: position of the beam's head along beamPath, in segments, and how far it moves per tick.
 	private float beamHead;
+	private float beamSpeed;
 
 	public ParticleInjectorBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
 		super(type, pos, state);
@@ -84,7 +81,7 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 		if (level == null)
 			return;
 		if (level.isClientSide) {
-			spawnBeamParticles();
+			advanceBeamHead();
 			return;
 		}
 		tickBeam();
@@ -117,7 +114,7 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 			sync();
 	}
 
-	/** The ring records the area inside it for as long as it is closed and fed by spinning dynamos. */
+	/** The ring records the area inside it for as long as it is closed and its RF cavities push a field. */
 	private void tickRecorder() {
 		boolean nowRecording = status == RingScan.Status.CLOSED && totalField > 0 && recorder.hasRegion();
 		boolean historyChanged = recorder.tick(level, level.getGameTime(), nowRecording);
@@ -180,9 +177,8 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 			// Handle a lost ring here, while beamPath still holds the old segments for the quench effects.
 			if (scan.status() != RingScan.Status.CLOSED && beam.tick(0, 0, false))
 				quench();
-			updateSegments(scan.isPowered() ? scan.segments() : List.of());
 			pathChanged = !beamPath.equals(scan.segments());
-			beamPath = scan.segments();
+			setBeamPath(scan.segments());
 			recorder.setRing(level, scan.segments(), scan.diameter());
 			if (pathChanged)
 				ringInterior = beamPath.isEmpty() ? new LongOpenHashSet() : new LongOpenHashSet(RewindRegion.interiorColumns(beamPath));
@@ -194,37 +190,36 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 			|| status != scan.status()
 			|| segmentCount != scan.segments().size()
 			|| diameter != scan.diameter()
-			|| dynamoCount != scan.dynamoCount()
+			|| cavityCount != scan.cavityCount()
 			|| totalField != scan.totalField()
+			|| phaseSync != scan.phaseSync()
+			|| reversedCavities != scan.reversedCavities()
 			|| !Objects.equals(problem, scan.problem());
 
 		status = scan.status();
 		segmentCount = scan.segments().size();
 		diameter = scan.diameter();
-		dynamoCount = scan.dynamoCount();
+		cavityCount = scan.cavityCount();
 		totalField = scan.totalField();
+		phaseSync = scan.phaseSync();
+		reversedCavities = scan.reversedCavities();
 		problem = scan.problem();
 		regionTooLarge = tooLarge;
 		return changed;
 	}
 
-	private void updateSegments(List<BlockPos> segments) {
-		Set<BlockPos> stillActive = new HashSet<>(segments);
-		for (BlockPos pos : activeSegments)
-			if (!stillActive.contains(pos))
-				setSegmentActive(pos, false);
-		for (BlockPos pos : segments)
-			setSegmentActive(pos, true);
-		activeSegments = segments;
+	private void setBeamPath(List<BlockPos> path) {
+		beamPath = path;
+		invalidateRenderBoundingBox();
 	}
 
-	private void setSegmentActive(BlockPos pos, boolean active) {
-		if (!level.isLoaded(pos))
-			return;
-		BlockState state = level.getBlockState(pos);
-		if (!state.is(TBBlocks.ELECTROMAGNET.get()) || state.getValue(ElectromagnetBlock.ACTIVE) == active)
-			return;
-		level.setBlock(pos, state.setValue(ElectromagnetBlock.ACTIVE, active), Block.UPDATE_CLIENTS);
+	/** The beam renders along the whole ring, so it must stay visible while any of the ring is on screen. */
+	@Override
+	protected AABB createRenderBoundingBox() {
+		AABB bounds = new AABB(worldPosition);
+		for (BlockPos pos : beamPath)
+			bounds = bounds.minmax(new AABB(pos));
+		return bounds.inflate(1);
 	}
 
 	/**
@@ -250,40 +245,29 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 		setChanged();
 	}
 
-	private void spawnBeamParticles() {
-		float energy = beam.getEnergy();
+	/** Moves the beam's bright head around the ring; faster beams lap it faster. The renderer draws it. */
+	private void advanceBeamHead() {
 		int size = beamPath.size();
-		if (energy <= 0 || size < 2)
+		if (beam.getEnergy() <= 0 || size < 2) {
+			beamSpeed = 0;
 			return;
+		}
+		beamSpeed = Mth.clamp(beam.getEnergy() / 400f, 0.2f, 8f);
+		beamHead = (beamHead + beamSpeed) % size;
 
-		ParticleOptions particle = switch (beam.getBand()) {
-			case UNSTABLE -> ParticleTypes.ELECTRIC_SPARK;
-			case DAY_ZERO -> ParticleTypes.REVERSE_PORTAL;
-			default -> ParticleTypes.END_ROD;
-		};
-		float speed = Mth.clamp(energy / 400f, 0.2f, 8f);
-		float start = beamHead;
-		beamHead = (beamHead + speed) % size;
-
-		// One particle per segment crossed keeps the trail continuous at high speed.
-		int steps = Math.max(1, Mth.ceil(speed));
-		for (int i = 1; i <= steps; i++) {
-			float along = (start + speed * i / steps) % size;
-			int index = (int) along;
-			Vec3 from = Vec3.atCenterOf(beamPath.get(index));
-			Vec3 to = Vec3.atCenterOf(beamPath.get((index + 1) % size));
-			Vec3 at = from.lerp(to, along - index);
-			level.addParticle(particle, at.x, at.y + 0.7, at.z, 0, 0, 0);
+		// An unstable beam throws sparks out of the pipe windows.
+		if (beam.getBand() == Beam.Band.UNSTABLE && level.random.nextInt(3) == 0) {
+			Vec3 at = Vec3.atCenterOf(beamPath.get(level.random.nextInt(size)));
+			level.addParticle(ParticleTypes.ELECTRIC_SPARK, at.x, at.y, at.z,
+				level.random.nextGaussian() * 0.1, 0.1, level.random.nextGaussian() * 0.1);
 		}
 	}
 
 	@Override
 	public void destroy() {
 		super.destroy();
-		if (!(level instanceof ServerLevel serverLevel))
-			return;
-		updateSegments(List.of());
-		TemporalTravel.strandTravellers(serverLevel.getServer(), level.dimension(), worldPosition);
+		if (level instanceof ServerLevel serverLevel)
+			TemporalTravel.strandTravellers(serverLevel.getServer(), level.dimension(), worldPosition);
 	}
 
 	@Override
@@ -292,8 +276,10 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 		tag.putString("Status", status.name());
 		tag.putInt("Segments", segmentCount);
 		tag.putInt("Diameter", diameter);
-		tag.putInt("Dynamos", dynamoCount);
+		tag.putInt("Cavities", cavityCount);
 		tag.putFloat("Field", totalField);
+		tag.putFloat("PhaseSync", phaseSync);
+		tag.putInt("ReversedCavities", reversedCavities);
 		if (problem != null)
 			tag.putLong("Problem", problem.asLong());
 		tag.putFloat("Energy", beam.getEnergy());
@@ -308,8 +294,6 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 		tag.putInt("LastRewindBlocks", lastRewindBlocks);
 		if (clientPacket)
 			tag.putLongArray("BeamPath", toLongs(beamPath));
-		else
-			tag.putLongArray("ActiveSegments", toLongs(activeSegments));
 	}
 
 	@Override
@@ -318,8 +302,10 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 		status = parseStatus(tag.getString("Status"));
 		segmentCount = tag.getInt("Segments");
 		diameter = tag.getInt("Diameter");
-		dynamoCount = tag.getInt("Dynamos");
+		cavityCount = tag.getInt("Cavities");
 		totalField = tag.getFloat("Field");
+		phaseSync = tag.getFloat("PhaseSync");
+		reversedCavities = tag.getInt("ReversedCavities");
 		problem = tag.contains("Problem") ? BlockPos.of(tag.getLong("Problem")) : null;
 		beam.load(tag.getFloat("Energy"), tag.getInt("Instability"));
 		injecting = tag.getBoolean("Injecting");
@@ -330,9 +316,7 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 		lastRewindTicks = tag.getLong("LastRewindTicks");
 		lastRewindBlocks = tag.getInt("LastRewindBlocks");
 		if (clientPacket)
-			beamPath = fromLongs(tag.getLongArray("BeamPath"));
-		else
-			activeSegments = fromLongs(tag.getLongArray("ActiveSegments"));
+			setBeamPath(fromLongs(tag.getLongArray("BeamPath")));
 	}
 
 	private static long[] toLongs(List<BlockPos> positions) {
@@ -368,6 +352,19 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 		return beam.getBand();
 	}
 
+	public List<BlockPos> getBeamPath() {
+		return beamPath;
+	}
+
+	/** Where the beam's head is along the path, in segments, smoothed between ticks. Client only. */
+	public float getBeamHead(float partialTicks) {
+		return beamPath.isEmpty() ? 0 : (beamHead + beamSpeed * partialTicks) % beamPath.size();
+	}
+
+	public float getRingField() {
+		return totalField;
+	}
+
 	/** Whether the position is inside this injector's closed ring, within the height a rewind would cover. Server only. */
 	public boolean ringContains(BlockPos pos) {
 		if (status != RingScan.Status.CLOSED || beamPath.isEmpty())
@@ -388,7 +385,7 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 			.forGoggles(tooltip);
 
 		Object detail = switch (status) {
-			case OPEN, BRANCHED -> problem == null ? "?" : problem.toShortString();
+			case OPEN, UNFOCUSED -> problem == null ? "?" : problem.toShortString();
 			case TOO_SMALL -> RingScanner.MIN_SEGMENTS;
 			case TOO_LARGE -> RingScanner.MAX_SEGMENTS;
 			case CLOSED -> segmentCount;
@@ -405,9 +402,17 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 		TBLang.translate("gui.goggles.ring.diameter", diameter)
 			.style(ChatFormatting.GRAY)
 			.forGoggles(tooltip, 1);
-		TBLang.translate("gui.goggles.ring.dynamos", dynamoCount)
+		TBLang.translate("gui.goggles.ring.cavities", cavityCount)
 			.style(ChatFormatting.GRAY)
 			.forGoggles(tooltip, 1);
+		if (cavityCount > 1)
+			TBLang.translate("gui.goggles.ring.phase_sync", Math.round(phaseSync * 100))
+				.style(phaseSync >= 1 ? ChatFormatting.GRAY : ChatFormatting.GOLD)
+				.forGoggles(tooltip, 1);
+		if (reversedCavities > 0)
+			TBLang.translate("gui.goggles.ring.reversed", reversedCavities)
+				.style(ChatFormatting.GOLD)
+				.forGoggles(tooltip, 1);
 		(usableField < totalField
 			? TBLang.translate("gui.goggles.ring.field_capped", Math.round(totalField), Math.round(usableField))
 			: TBLang.translate("gui.goggles.ring.field", Math.round(totalField)))

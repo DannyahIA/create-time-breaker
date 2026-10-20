@@ -1,7 +1,0 @@
-{
-  "variants": {
-    "axis=x": { "model": "timebreaker:block/chronal_dynamo", "uvlock": true, "x": 90, "y": 90 },
-    "axis=y": { "model": "timebreaker:block/chronal_dynamo", "uvlock": true },
-    "axis=z": { "model": "timebreaker:block/chronal_dynamo", "uvlock": true, "x": 90, "y": 180 }
-  }
-}

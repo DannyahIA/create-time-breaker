@@ -5,22 +5,24 @@ import com.simibubi.create.content.kinetics.base.SingleAxisRotatingVisual;
 import com.simibubi.create.foundation.data.CreateRegistrate;
 import com.tterrag.registrate.util.entry.BlockEntityEntry;
 
-import dev.timebreaker.content.dynamo.ChronalDynamoBlockEntity;
 import dev.timebreaker.content.ring.ParticleInjectorBlockEntity;
+import dev.timebreaker.content.ring.ParticleInjectorRenderer;
+import dev.timebreaker.content.ring.RFCavityBlockEntity;
 
 public class TBBlockEntityTypes {
 	private static final CreateRegistrate REGISTRATE = TimeBreaker.REGISTRATE;
 
-	public static final BlockEntityEntry<ChronalDynamoBlockEntity> CHRONAL_DYNAMO = REGISTRATE
-		.blockEntity("chronal_dynamo", ChronalDynamoBlockEntity::new)
+	public static final BlockEntityEntry<RFCavityBlockEntity> RF_CAVITY = REGISTRATE
+		.blockEntity("rf_cavity", RFCavityBlockEntity::new)
 		.visual(() -> SingleAxisRotatingVisual::shaft, false)
-		.validBlocks(TBBlocks.CHRONAL_DYNAMO)
+		.validBlocks(TBBlocks.RF_CAVITY)
 		.renderer(() -> ShaftRenderer::new)
 		.register();
 
 	public static final BlockEntityEntry<ParticleInjectorBlockEntity> PARTICLE_INJECTOR = REGISTRATE
 		.blockEntity("particle_injector", ParticleInjectorBlockEntity::new)
 		.validBlocks(TBBlocks.PARTICLE_INJECTOR)
+		.renderer(() -> ParticleInjectorRenderer::new)
 		.register();
 
 	public static void register() {}

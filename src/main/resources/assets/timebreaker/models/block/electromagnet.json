@@ -1,7 +1,0 @@
-{
-  "parent": "minecraft:block/cube_column",
-  "textures": {
-    "side": "create:block/elevator_pulley_coil",
-    "end": "create:block/copper_casing"
-  }
-}

@@ -5,10 +5,13 @@ import com.simibubi.create.foundation.data.CreateRegistrate;
 import com.simibubi.create.foundation.data.SharedProperties;
 import com.tterrag.registrate.util.entry.BlockEntry;
 
-import dev.timebreaker.content.dynamo.ChronalDynamoBlock;
-import dev.timebreaker.content.ring.ElectromagnetBlock;
 import dev.timebreaker.content.rewind.TemporalDischargerBlock;
+import dev.timebreaker.content.ring.BeamConductor;
+import dev.timebreaker.content.ring.BeamPipeBlock;
+import dev.timebreaker.content.ring.DipoleBlock;
+import dev.timebreaker.content.ring.EncasedBeamPipeBlock;
 import dev.timebreaker.content.ring.ParticleInjectorBlock;
+import dev.timebreaker.content.ring.RFCavityBlock;
 import dev.timebreaker.content.travel.TemporalChamberBlock;
 import net.minecraft.world.level.material.MapColor;
 
@@ -16,23 +19,39 @@ public class TBBlocks {
 	private static final CreateRegistrate REGISTRATE = TimeBreaker.REGISTRATE;
 
 	// Stress impact per RPM, same scale as Create's own consumers (millstone 4, crushing wheel 8).
-	public static final double CHRONAL_DYNAMO_IMPACT = 8.0;
+	public static final double RF_CAVITY_IMPACT = 8.0;
 
-	public static final BlockEntry<ChronalDynamoBlock> CHRONAL_DYNAMO =
-		REGISTRATE.block("chronal_dynamo", ChronalDynamoBlock::new)
-			.initialProperties(SharedProperties::softMetal)
-			.properties(p -> p.mapColor(MapColor.COLOR_PURPLE)
+	public static final BlockEntry<BeamPipeBlock> BEAM_PIPE =
+		REGISTRATE.block("beam_pipe", BeamPipeBlock::new)
+			.initialProperties(SharedProperties::copperMetal)
+			.properties(p -> p.mapColor(MapColor.COLOR_ORANGE)
 				.noOcclusion())
-			.onRegister(block -> BlockStressValues.IMPACTS.register(block, () -> CHRONAL_DYNAMO_IMPACT))
 			.item()
 			.build()
 			.register();
 
-	public static final BlockEntry<ElectromagnetBlock> ELECTROMAGNET =
-		REGISTRATE.block("electromagnet", ElectromagnetBlock::new)
+	public static final BlockEntry<DipoleBlock> DIPOLE =
+		REGISTRATE.block("dipole", DipoleBlock::new)
 			.initialProperties(SharedProperties::copperMetal)
-			.properties(p -> p.mapColor(MapColor.COLOR_ORANGE)
-				.lightLevel(ElectromagnetBlock::getLightLevel))
+			.properties(p -> p.mapColor(MapColor.COLOR_ORANGE))
+			.item()
+			.build()
+			.register();
+
+	public static final BlockEntry<EncasedBeamPipeBlock> QUADRUPOLE =
+		REGISTRATE.block("quadrupole", p -> new EncasedBeamPipeBlock(p, BeamConductor.Element.QUADRUPOLE))
+			.initialProperties(SharedProperties::stone)
+			.properties(p -> p.mapColor(MapColor.STONE))
+			.item()
+			.build()
+			.register();
+
+	public static final BlockEntry<RFCavityBlock> RF_CAVITY =
+		REGISTRATE.block("rf_cavity", RFCavityBlock::new)
+			.initialProperties(SharedProperties::softMetal)
+			.properties(p -> p.mapColor(MapColor.TERRACOTTA_YELLOW)
+				.noOcclusion())
+			.onRegister(block -> BlockStressValues.IMPACTS.register(block, () -> RF_CAVITY_IMPACT))
 			.item()
 			.build()
 			.register();

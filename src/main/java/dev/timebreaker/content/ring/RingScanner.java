@@ -1,92 +1,130 @@
 package dev.timebreaker.content.ring;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
-import org.jetbrains.annotations.Nullable;
-
-import dev.timebreaker.TBBlocks;
-import dev.timebreaker.content.dynamo.ChronalDynamoBlockEntity;
+import dev.timebreaker.content.ring.BeamConductor.Element;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * Walks a ring of electromagnets lying flat on one Y level.
- * A valid ring is a single loop where every segment touches exactly two other segments
- * on its horizontal sides, so diagonal steps don't connect and circles need staircase corners.
+ * Follows the beam through a ring of conductors lying flat on one Y level.
+ * Every conductor has two openings, so the walk just keeps leaving through the opening it didn't come in by.
+ * The ring is closed when that leads back to the start, with each neighbour opening toward the piece before it.
  */
 public final class RingScanner {
 	public static final int MIN_SEGMENTS = 12;
 	public static final int MAX_SEGMENTS = 1024;
+	/** Most segments the beam can travel without a quadrupole before it spreads into the pipe walls. */
+	public static final int MAX_UNFOCUSED_RUN = 12;
 
 	private RingScanner() {}
 
 	public static RingScan scan(Level level, BlockPos start) {
 		if (!level.isLoaded(start))
 			return RingScan.failure(RingScan.Status.UNLOADED, null);
-		if (!isSegment(level, start))
+		BlockState startState = level.getBlockState(start);
+		if (!(startState.getBlock() instanceof BeamConductor startConductor))
 			return RingScan.failure(RingScan.Status.NO_RING, null);
 
 		List<BlockPos> segments = new ArrayList<>();
-		BlockPos previous = null;
+		List<Element> elements = new ArrayList<>();
 		BlockPos current = start;
-		do {
-			List<BlockPos> neighbours = segmentNeighbours(level, current);
-			if (neighbours == null)
-				return RingScan.failure(RingScan.Status.UNLOADED, null);
-			if (neighbours.size() < 2)
-				return RingScan.failure(RingScan.Status.OPEN, current);
-			if (neighbours.size() > 2)
-				return RingScan.failure(RingScan.Status.BRANCHED, current);
+		BeamConductor conductor = startConductor;
+		BlockState state = startState;
+		Direction exit = conductor.beamSides(state).get(0);
 
+		while (true) {
 			segments.add(current);
+			elements.add(conductor.element());
 			if (segments.size() > MAX_SEGMENTS)
 				return RingScan.failure(RingScan.Status.TOO_LARGE, null);
 
-			BlockPos next = neighbours.get(0).equals(previous) ? neighbours.get(1) : neighbours.get(0);
-			previous = current;
+			BlockPos next = current.relative(exit);
+			if (!level.isLoaded(next))
+				return RingScan.failure(RingScan.Status.UNLOADED, null);
+			BlockState nextState = level.getBlockState(next);
+			Direction entry = exit.getOpposite();
+			if (!(nextState.getBlock() instanceof BeamConductor nextConductor)
+				|| !nextConductor.beamSides(nextState).contains(entry))
+				return RingScan.failure(RingScan.Status.OPEN, next);
+			if (next.equals(start))
+				break;
+
+			List<Direction> sides = nextConductor.beamSides(nextState);
+			exit = sides.get(0) == entry ? sides.get(1) : sides.get(0);
 			current = next;
-		} while (!current.equals(start));
+			conductor = nextConductor;
+			state = nextState;
+		}
 
 		if (segments.size() < MIN_SEGMENTS)
 			return RingScan.failure(RingScan.Status.TOO_SMALL, null);
 
-		Set<BlockPos> dynamos = new HashSet<>();
-		float totalField = 0;
-		for (BlockPos segment : segments) {
-			for (Direction side : Direction.values()) {
-				BlockPos pos = segment.relative(side);
-				if (!level.isLoaded(pos) || dynamos.contains(pos))
-					continue;
-				if (level.getBlockEntity(pos) instanceof ChronalDynamoBlockEntity dynamo) {
-					dynamos.add(pos);
-					totalField += dynamo.getFieldStrength();
-				}
+		BlockPos unfocused = findUnfocusedSegment(segments, elements);
+		if (unfocused != null)
+			return RingScan.failure(RingScan.Status.UNFOCUSED, unfocused);
+
+		return measureCavities(level, segments, elements);
+	}
+
+	/** Returns the middle of the longest run without a quadrupole if that run is too long, or null. */
+	private static BlockPos findUnfocusedSegment(List<BlockPos> segments, List<Element> elements) {
+		int size = segments.size();
+		int firstQuad = elements.indexOf(Element.QUADRUPOLE);
+		if (firstQuad < 0)
+			return size > MAX_UNFOCUSED_RUN ? segments.get(size / 2) : null;
+
+		// Walk once around the loop starting at a quadrupole, so runs that wrap past the end are counted whole.
+		int run = 0;
+		for (int step = 1; step <= size; step++) {
+			int index = (firstQuad + step) % size;
+			if (elements.get(index) == Element.QUADRUPOLE) {
+				run = 0;
+				continue;
 			}
+			if (++run > MAX_UNFOCUSED_RUN)
+				return segments.get((index - MAX_UNFOCUSED_RUN / 2 + size) % size);
 		}
-
-		return new RingScan(RingScan.Status.CLOSED, segments, diameter(segments), dynamos.size(), totalField, null);
+		return null;
 	}
 
-	/** Returns null when a neighbour sits in an unloaded chunk, so a half-loaded ring is never judged. */
-	@Nullable
-	private static List<BlockPos> segmentNeighbours(Level level, BlockPos pos) {
-		List<BlockPos> neighbours = new ArrayList<>(2);
-		for (Direction side : Direction.Plane.HORIZONTAL) {
-			BlockPos neighbour = pos.relative(side);
-			if (!level.isLoaded(neighbour))
-				return null;
-			if (isSegment(level, neighbour))
-				neighbours.add(neighbour);
-		}
-		return neighbours;
-	}
+	/**
+	 * Cavities spinning the same way as most of the field push the beam; the others push against it.
+	 * The whole ring is then scaled by phase sync: the slowest cavity's speed over the fastest.
+	 */
+	private static RingScan measureCavities(Level level, List<BlockPos> segments, List<Element> elements) {
+		List<Float> fields = new ArrayList<>();
+		for (int i = 0; i < segments.size(); i++)
+			if (elements.get(i) == Element.RF_CAVITY && level.getBlockEntity(segments.get(i)) instanceof RFCavityBlockEntity cavity)
+				fields.add(cavity.getField());
 
-	private static boolean isSegment(Level level, BlockPos pos) {
-		return level.getBlockState(pos).is(TBBlocks.ELECTROMAGNET.get());
+		float forward = 0, backward = 0;
+		for (float field : fields) {
+			if (field > 0)
+				forward += field;
+			else
+				backward -= field;
+		}
+		boolean forwardWins = forward >= backward;
+		float aligned = forwardWins ? forward : backward;
+		float opposed = forwardWins ? backward : forward;
+
+		int reversed = 0;
+		float slowest = Float.MAX_VALUE, fastest = 0;
+		for (float field : fields) {
+			if (field != 0 && (field > 0) != forwardWins)
+				reversed++;
+			slowest = Math.min(slowest, Math.abs(field));
+			fastest = Math.max(fastest, Math.abs(field));
+		}
+		float phaseSync = fastest > 0 ? slowest / fastest : 0;
+		float totalField = Math.max(0, aligned - opposed) * phaseSync;
+
+		return new RingScan(RingScan.Status.CLOSED, segments, diameter(segments), fields.size(), totalField,
+			phaseSync, reversed, null);
 	}
 
 	private static int diameter(List<BlockPos> segments) {

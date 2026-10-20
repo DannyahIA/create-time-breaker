@@ -7,18 +7,21 @@ import org.jetbrains.annotations.Nullable;
 import net.minecraft.core.BlockPos;
 
 /**
- * Result of walking an accelerator ring from one segment.
+ * Result of walking an accelerator ring from one conductor.
  *
- * @param segments every segment in walking order, empty unless the ring is closed
- * @param problem  the segment where the walk failed, for open or branched rings
+ * @param segments        every conductor in walking order, empty unless the ring is closed
+ * @param totalField      field the RF cavities push into the beam, after phase sync and reversed cavities
+ * @param phaseSync       slowest cavity speed over the fastest, 1 when all cavities spin at the same RPM
+ * @param reversedCavities cavities spinning against the rest, which push the beam backwards
+ * @param problem         the position where the walk failed, for open or unfocused rings
  */
-public record RingScan(Status status, List<BlockPos> segments, int diameter, int dynamoCount, float totalField,
-					   @Nullable BlockPos problem) {
+public record RingScan(Status status, List<BlockPos> segments, int diameter, int cavityCount, float totalField,
+					   float phaseSync, int reversedCavities, @Nullable BlockPos problem) {
 
 	public enum Status {
 		NO_RING,
 		OPEN,
-		BRANCHED,
+		UNFOCUSED,
 		TOO_SMALL,
 		TOO_LARGE,
 		UNLOADED,
@@ -30,7 +33,7 @@ public record RingScan(Status status, List<BlockPos> segments, int diameter, int
 	}
 
 	public static RingScan failure(Status status, @Nullable BlockPos problem) {
-		return new RingScan(status, List.of(), 0, 0, 0, problem);
+		return new RingScan(status, List.of(), 0, 0, 0, 0, 0, problem);
 	}
 
 	public boolean isPowered() {

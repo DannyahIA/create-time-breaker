@@ -4,9 +4,9 @@
     {
       "rolls": 1,
       "bonus_rolls": 0,
-      "entries": [{ "type": "minecraft:item", "name": "timebreaker:chronal_dynamo" }],
+      "entries": [{ "type": "minecraft:item", "name": "timebreaker:dipole" }],
       "conditions": [{ "condition": "minecraft:survives_explosion" }]
     }
   ],
-  "random_sequence": "timebreaker:blocks/chronal_dynamo"
+  "random_sequence": "timebreaker:blocks/dipole"
 }

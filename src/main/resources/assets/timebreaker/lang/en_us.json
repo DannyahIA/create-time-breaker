@@ -1,20 +1,30 @@
 {
   "itemGroup.timebreaker.main": "Create: Time Breaker",
 
-  "block.timebreaker.chronal_dynamo": "Chronal Dynamo",
-  "block.timebreaker.chronal_dynamo.tooltip.summary": "Turns _rotational force_ into a _chronal field_. Place them around an accelerator ring to power its electromagnets.",
-  "block.timebreaker.chronal_dynamo.tooltip.condition1": "When rotated",
-  "block.timebreaker.chronal_dynamo.tooltip.behaviour1": "Generates a field as strong as the _shaft speed_. An _overstressed_ network generates nothing.",
+  "block.timebreaker.beam_pipe": "Beam Pipe",
+  "block.timebreaker.beam_pipe.tooltip.summary": "Straight glass pipe the _beam_ runs through. Pipes never turn: corners need a _Dipole_.",
+  "block.timebreaker.beam_pipe.tooltip.condition1": "When used with a Quadrupole or RF Cavity",
+  "block.timebreaker.beam_pipe.tooltip.behaviour1": "_Encases_ the pipe, keeping its direction. Sneak-wrench the housing to take it off again.",
 
-  "block.timebreaker.electromagnet": "Electromagnet",
-  "block.timebreaker.electromagnet.tooltip.summary": "One segment of an _accelerator ring_. Build a closed loop on a single level, each segment touching exactly _two others_ on its sides.",
-  "block.timebreaker.electromagnet.tooltip.condition1": "When the ring is energized",
-  "block.timebreaker.electromagnet.tooltip.behaviour1": "Glows while a _Particle Injector_ sees a closed ring fed by spinning _Chronal Dynamos_.",
+  "block.timebreaker.dipole": "Dipole",
+  "block.timebreaker.dipole.tooltip.summary": "Bending magnet. The _corner piece_ of an accelerator ring: it opens toward two neighbouring sides.",
+  "block.timebreaker.dipole.tooltip.condition1": "When placed",
+  "block.timebreaker.dipole.tooltip.behaviour1": "Turns to join the _pipes_ next to it. Wrench the top to cycle through the four corners.",
+
+  "block.timebreaker.quadrupole": "Quadrupole",
+  "block.timebreaker.quadrupole.tooltip.summary": "Focusing magnet. Without one at least every _12 segments_ the beam spreads into the pipe walls and the ring won't run.",
+  "block.timebreaker.quadrupole.tooltip.condition1": "When used on a Beam Pipe",
+  "block.timebreaker.quadrupole.tooltip.behaviour1": "Encases the pipe in place.",
+
+  "block.timebreaker.rf_cavity": "RF Cavity",
+  "block.timebreaker.rf_cavity.tooltip.summary": "_Accelerates_ the beam with rotational force from a _vertical shaft_. Every cavity in a ring must spin at the _same speed_ and in the _same direction_.",
+  "block.timebreaker.rf_cavity.tooltip.condition1": "When rotated",
+  "block.timebreaker.rf_cavity.tooltip.behaviour1": "Pushes a field as strong as the _shaft speed_. Slower cavities drag the whole ring out of phase, reversed ones push the beam backwards, and an _overstressed_ network gives nothing.",
 
   "block.timebreaker.particle_injector": "Particle Injector",
-  "block.timebreaker.particle_injector.tooltip.summary": "Controller of an _accelerator ring_. Place it facing one of the ring's _electromagnets_.",
+  "block.timebreaker.particle_injector.tooltip.summary": "Controller of an _accelerator ring_. Place it facing one of the ring's pieces.",
   "block.timebreaker.particle_injector.tooltip.condition1": "When looked at with goggles",
-  "block.timebreaker.particle_injector.tooltip.behaviour1": "Shows whether the ring is closed, where it is broken and how much _field_ the dynamos feed it.",
+  "block.timebreaker.particle_injector.tooltip.behaviour1": "Shows whether the ring is closed and focused, where it breaks, and how much _field_ its RF cavities push.",
   "block.timebreaker.particle_injector.tooltip.condition2": "When powered by redstone",
   "block.timebreaker.particle_injector.tooltip.behaviour2": "Injects particles and _accelerates_ the beam. Cutting the signal _dumps_ the beam safely, but a beam that stalls in the _unstable zone_ while injected blows out of the ring.",
 
@@ -32,15 +42,17 @@
   "timebreaker.generic.unit.field": "chronons",
 
   "timebreaker.gui.goggles.ring": "Accelerator ring:",
-  "timebreaker.gui.goggles.ring.no_ring": "No electromagnet in front of the injector",
+  "timebreaker.gui.goggles.ring.no_ring": "No ring piece in front of the injector",
   "timebreaker.gui.goggles.ring.open": "Open at %1$s",
-  "timebreaker.gui.goggles.ring.branched": "Branches at %1$s",
+  "timebreaker.gui.goggles.ring.unfocused": "Beam spreads out near %1$s: add a Quadrupole",
   "timebreaker.gui.goggles.ring.too_small": "Too small, needs at least %1$s segments",
   "timebreaker.gui.goggles.ring.too_large": "Too large, at most %1$s segments",
   "timebreaker.gui.goggles.ring.unloaded": "Part of the ring is in unloaded chunks",
   "timebreaker.gui.goggles.ring.closed": "Closed, %1$s segments",
   "timebreaker.gui.goggles.ring.diameter": "Diameter: ~%1$s blocks",
-  "timebreaker.gui.goggles.ring.dynamos": "Dynamos: %1$s",
+  "timebreaker.gui.goggles.ring.cavities": "RF cavities: %1$s",
+  "timebreaker.gui.goggles.ring.phase_sync": "Phase sync: %1$s%%",
+  "timebreaker.gui.goggles.ring.reversed": "%1$s cavities spinning backwards",
   "timebreaker.gui.goggles.ring.field": "Total field: %1$s chronons",
   "timebreaker.gui.goggles.ring.field_capped": "Total field: %1$s chronons (usable: %2$s)",
 
@@ -76,5 +88,15 @@
   "timebreaker.travel.recalled_beam": "The beam dropped below Day Zero and pulled you back",
   "timebreaker.travel.recalled_choice": "You let go of the past",
   "timebreaker.travel.stranded": "The machine failed. You are stranded in Day Zero: build a new machine to get back",
-  "timebreaker.travel.returned_by_machine": "Back in the present"
+  "timebreaker.travel.returned_by_machine": "Back in the present",
+
+  "timebreaker.ponder.ring_assembly.header": "Building an Accelerator Ring",
+  "timebreaker.ponder.ring_assembly.text_1": "Beam Pipes carry the beam, but only in a straight line",
+  "timebreaker.ponder.ring_assembly.text_2": "Every corner needs a Dipole, the magnet that bends the beam",
+  "timebreaker.ponder.ring_assembly.text_3": "Close the loop on a single level. A ring needs at least 12 pieces",
+  "timebreaker.ponder.ring_assembly.text_4": "Encase pipes with Quadrupoles to focus the beam. Without one at least every 12 pieces, it spreads into the walls",
+  "timebreaker.ponder.ring_assembly.text_5": "RF Cavities accelerate the beam with rotational force from a vertical shaft",
+  "timebreaker.ponder.ring_assembly.text_6": "Every cavity in a ring must spin at the same speed and in the same direction, or the beam falls out of phase",
+  "timebreaker.ponder.ring_assembly.text_7": "A Particle Injector facing the ring controls it. Look at it with Goggles to check the ring",
+  "timebreaker.ponder.ring_assembly.text_8": "A redstone signal on the injector starts the beam"
 }

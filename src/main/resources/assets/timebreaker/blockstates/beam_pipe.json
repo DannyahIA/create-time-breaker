@@ -1,0 +1,6 @@
+{
+  "variants": {
+    "axis=x": { "model": "timebreaker:block/beam_pipe", "x": 90, "y": 90 },
+    "axis=z": { "model": "timebreaker:block/beam_pipe", "x": 90 }
+  }
+}

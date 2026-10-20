@@ -1,7 +1,9 @@
 {
   "values": [
-    "timebreaker:chronal_dynamo",
-    "timebreaker:electromagnet",
+    "timebreaker:beam_pipe",
+    "timebreaker:dipole",
+    "timebreaker:quadrupole",
+    "timebreaker:rf_cavity",
     "timebreaker:particle_injector",
     "timebreaker:temporal_discharger",
     "timebreaker:temporal_chamber"

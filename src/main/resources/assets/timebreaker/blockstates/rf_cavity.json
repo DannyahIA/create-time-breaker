@@ -1,0 +1,6 @@
+{
+  "variants": {
+    "axis=z": { "model": "timebreaker:block/rf_cavity" },
+    "axis=x": { "model": "timebreaker:block/rf_cavity", "y": 90 }
+  }
+}

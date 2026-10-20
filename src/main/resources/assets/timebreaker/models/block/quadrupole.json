@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "particle": "create:block/andesite_casing",
+    "north": "create:block/gearbox",
+    "south": "create:block/gearbox",
+    "east": "create:block/andesite_casing",
+    "west": "create:block/andesite_casing",
+    "up": "create:block/andesite_casing",
+    "down": "create:block/andesite_casing"
+  }
+}

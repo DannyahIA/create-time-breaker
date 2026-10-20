@@ -4,9 +4,9 @@
     {
       "rolls": 1,
       "bonus_rolls": 0,
-      "entries": [{ "type": "minecraft:item", "name": "timebreaker:electromagnet" }],
+      "entries": [{ "type": "minecraft:item", "name": "timebreaker:rf_cavity" }],
       "conditions": [{ "condition": "minecraft:survives_explosion" }]
     }
   ],
-  "random_sequence": "timebreaker:blocks/electromagnet"
+  "random_sequence": "timebreaker:blocks/rf_cavity"
 }
