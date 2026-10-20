@@ -1,0 +1,136 @@
+package dev.timebreaker.content.core;
+
+import dev.timebreaker.content.ring.Beam;
+
+/**
+ * The micro black hole a temporal core holds. Pure state, so it can be simulated without a world.
+ *
+ * <p>The relations are the real ones, scaled to the game:
+ * <ul>
+ *   <li>Schwarzschild radius grows linearly with mass, r_s = 2GM/c². Light that passes closer than 2.598 r_s
+ *       falls in, so from any distance the hole looks like a black disc of that radius (its shadow).
+ *       Light can orbit at 1.5 r_s, and matter can orbit stably down to 3 r_s, the inner edge of a disc.</li>
+ *   <li>Hawking radiation costs it mass at a rate proportional to 1/M², so on its own a hole of mass M
+ *       lasts M³/3K: small holes flash away almost at once, big ones linger.</li>
+ *   <li>The beam feeds it. Feeding only beats evaporation above the critical mass √(K/feed), which makes
+ *       the balance unstable: a hole has to be seeded above that mass to grow, and if the feed drops
+ *       below what its mass needs, it shrinks ever faster until it evaporates.</li>
+ *   <li>Containment caps the mass it can hold. If the containment weakens below the mass for too long,
+ *       the hole breaks free.</li>
+ * </ul>
+ */
+public class BlackHole {
+	/** Blocks of Schwarzschild radius per unit of mass. */
+	public static final float RS_PER_MASS = 0.2f;
+	/** Hawking loss per tick is HAWKING_K / M². Tuned so a Day Zero beam needs a 0.1 mass seed. */
+	public static final float HAWKING_K = 1f / 60_000;
+	/** A Day Zero beam feeds one unit of mass in 30 seconds. */
+	public static final int FEED_TICKS = 20 * 30;
+	/** Seeds start this far above the critical mass so they grow instead of evaporating. */
+	public static final float SEED_FACTOR = 1.25f;
+	/** Below this the last of the hole radiates away at once. */
+	public static final float MIN_MASS = 0.01f;
+	/** How long the containment can stay below the hole's mass before the hole breaks free. */
+	public static final int BREACH_TICKS = 40;
+
+	public static final float SHADOW_FACTOR = 2.598f;
+	public static final float PHOTON_SPHERE_FACTOR = 1.5f;
+	public static final float ISCO_FACTOR = 3;
+
+	public enum Event {
+		NONE,
+		IGNITED,
+		EVAPORATED,
+		BREACH
+	}
+
+	private float mass;
+	private int overload;
+
+	public static float feedRate(float beamEnergy) {
+		return beamEnergy >= Beam.REWIND ? beamEnergy / (Beam.DAY_ZERO * FEED_TICKS) : 0;
+	}
+
+	public static float evaporationRate(float mass) {
+		return mass <= 0 ? 0 : HAWKING_K / (mass * mass);
+	}
+
+	/** Smallest mass the given feed can keep growing; anything lighter evaporates. */
+	public static float criticalMass(float feed) {
+		return feed <= 0 ? Float.POSITIVE_INFINITY : (float) Math.sqrt(HAWKING_K / feed);
+	}
+
+	/** Ticks a hole lasts with nothing feeding it: the integral of M²/K dM. */
+	public static float lifetimeTicks(float mass) {
+		return mass * mass * mass / (3 * HAWKING_K);
+	}
+
+	public static float schwarzschildRadius(float mass) {
+		return RS_PER_MASS * mass;
+	}
+
+	/**
+	 * Advances the hole by one tick.
+	 *
+	 * @param capacity most mass the core's containment can hold right now
+	 */
+	public Event tick(float beamEnergy, float capacity) {
+		float feed = feedRate(beamEnergy);
+		if (mass <= 0) {
+			// A hole is only lit inside working containment, seeded just above what the beam can sustain.
+			if (feed <= 0 || capacity <= 0)
+				return Event.NONE;
+			float seed = SEED_FACTOR * criticalMass(feed);
+			if (seed > capacity)
+				return Event.NONE;
+			mass = seed;
+			overload = 0;
+			return Event.IGNITED;
+		}
+
+		overload = mass > capacity ? overload + 1 : 0;
+		if (overload >= BREACH_TICKS)
+			return Event.BREACH;
+
+		mass += feed - evaporationRate(mass);
+		// The containment field turns away whatever mass it can't hold.
+		if (overload == 0)
+			mass = Math.min(mass, capacity);
+		if (mass < MIN_MASS) {
+			mass = 0;
+			return Event.EVAPORATED;
+		}
+		return Event.NONE;
+	}
+
+	/** Takes mass out of the hole, as a trip through it does. Returns whether it was left too small to exist. */
+	public boolean spend(float amount) {
+		mass -= amount;
+		if (mass >= MIN_MASS)
+			return false;
+		mass = 0;
+		return true;
+	}
+
+	public void release() {
+		mass = 0;
+		overload = 0;
+	}
+
+	public float getMass() {
+		return mass;
+	}
+
+	public boolean isOverloaded() {
+		return overload > 0;
+	}
+
+	public void load(float mass, int overload) {
+		this.mass = mass;
+		this.overload = overload;
+	}
+
+	public int getOverload() {
+		return overload;
+	}
+}

@@ -8,5 +8,6 @@
     "west": "create:block/brass_casing",
     "up": "create:block/brass_gearbox",
     "down": "create:block/brass_gearbox"
-  }
+  },
+  "render_type": "minecraft:cutout"
 }

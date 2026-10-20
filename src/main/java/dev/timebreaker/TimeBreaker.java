@@ -34,6 +34,7 @@ public class TimeBreaker {
 		TBCreativeTabs.register(modEventBus);
 		TBBlocks.register();
 		TBBlockEntityTypes.register();
+		TBEntityTypes.register();
 
 		NeoForge.EVENT_BUS.addListener(TemporalTravel::onPlayerTick);
 	}

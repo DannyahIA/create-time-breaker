@@ -1,10 +1,14 @@
 package dev.timebreaker;
 
+import com.simibubi.create.AllPartialModels;
+import com.simibubi.create.content.kinetics.base.OrientedRotatingVisual;
 import com.simibubi.create.content.kinetics.base.ShaftRenderer;
 import com.simibubi.create.content.kinetics.base.SingleAxisRotatingVisual;
 import com.simibubi.create.foundation.data.CreateRegistrate;
 import com.tterrag.registrate.util.entry.BlockEntityEntry;
 
+import dev.timebreaker.content.core.ContainmentEmitterBlockEntity;
+import dev.timebreaker.content.core.ContainmentEmitterRenderer;
 import dev.timebreaker.content.ring.ParticleInjectorBlockEntity;
 import dev.timebreaker.content.ring.ParticleInjectorRenderer;
 import dev.timebreaker.content.ring.RFCavityBlockEntity;
@@ -31,6 +35,13 @@ public class TBBlockEntityTypes {
 		.blockEntity("temporal_chamber", TemporalChamberBlockEntity::new)
 		.validBlocks(TBBlocks.TEMPORAL_CHAMBER)
 		.renderer(() -> TemporalChamberRenderer::new)
+		.register();
+
+	public static final BlockEntityEntry<ContainmentEmitterBlockEntity> CONTAINMENT_EMITTER = REGISTRATE
+		.blockEntity("containment_emitter", ContainmentEmitterBlockEntity::new)
+		.visual(() -> OrientedRotatingVisual.of(AllPartialModels.SHAFT_HALF), false)
+		.validBlocks(TBBlocks.CONTAINMENT_EMITTER)
+		.renderer(() -> ContainmentEmitterRenderer::new)
 		.register();
 
 	public static void register() {}

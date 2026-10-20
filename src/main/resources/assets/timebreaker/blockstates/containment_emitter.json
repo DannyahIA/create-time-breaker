@@ -1,0 +1,27 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "timebreaker:block/containment_emitter"
+    },
+    "facing=south": {
+      "model": "timebreaker:block/containment_emitter",
+      "y": 180
+    },
+    "facing=east": {
+      "model": "timebreaker:block/containment_emitter",
+      "y": 90
+    },
+    "facing=west": {
+      "model": "timebreaker:block/containment_emitter",
+      "y": 270
+    },
+    "facing=up": {
+      "model": "timebreaker:block/containment_emitter",
+      "x": 270
+    },
+    "facing=down": {
+      "model": "timebreaker:block/containment_emitter",
+      "x": 90
+    }
+  }
+}

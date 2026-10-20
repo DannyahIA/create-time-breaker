@@ -85,7 +85,7 @@ public final class TemporalTravel {
 			fail(player, "travel.low_energy");
 			return;
 		}
-		if (!(level.getBlockEntity(chamberPos) instanceof TemporalChamberBlockEntity core) || !core.isCharged()) {
+		if (!(level.getBlockEntity(chamberPos) instanceof TemporalChamberBlockEntity core) || !core.canSendTraveller()) {
 			fail(player, "travel.core_not_charged");
 			return;
 		}
@@ -94,7 +94,7 @@ public final class TemporalTravel {
 		if (target == null)
 			return;
 
-		core.spendCharge();
+		core.spendForTrip();
 		effects(level, player.position(), SoundEvents.PORTAL_TRIGGER);
 		arriveAtSurface(player, target, chamberPos);
 		effects(target, player.position(), SoundEvents.PORTAL_TRIGGER);

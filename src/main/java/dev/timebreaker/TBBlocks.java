@@ -5,6 +5,7 @@ import com.simibubi.create.foundation.data.CreateRegistrate;
 import com.simibubi.create.foundation.data.SharedProperties;
 import com.tterrag.registrate.util.entry.BlockEntry;
 
+import dev.timebreaker.content.core.ContainmentEmitterBlock;
 import dev.timebreaker.content.rewind.TemporalDischargerBlock;
 import dev.timebreaker.content.ring.BeamConductor;
 import dev.timebreaker.content.ring.BeamPipeBlock;
@@ -20,6 +21,7 @@ public class TBBlocks {
 
 	// Stress impact per RPM, same scale as Create's own consumers (millstone 4, crushing wheel 8).
 	public static final double RF_CAVITY_IMPACT = 8.0;
+	public static final double CONTAINMENT_EMITTER_IMPACT = 4.0;
 
 	public static final BlockEntry<BeamPipeBlock> BEAM_PIPE =
 		REGISTRATE.block("beam_pipe", BeamPipeBlock::new)
@@ -77,7 +79,18 @@ public class TBBlocks {
 		REGISTRATE.block("temporal_chamber", TemporalChamberBlock::new)
 			.initialProperties(SharedProperties::netheriteMetal)
 			.properties(p -> p.mapColor(MapColor.COLOR_PURPLE)
-				.lightLevel(state -> 7))
+				.lightLevel(state -> 7)
+				.noOcclusion())
+			.item()
+			.build()
+			.register();
+
+	public static final BlockEntry<ContainmentEmitterBlock> CONTAINMENT_EMITTER =
+		REGISTRATE.block("containment_emitter", ContainmentEmitterBlock::new)
+			.initialProperties(SharedProperties::softMetal)
+			.properties(p -> p.mapColor(MapColor.COLOR_LIGHT_BLUE)
+				.noOcclusion())
+			.onRegister(block -> BlockStressValues.IMPACTS.register(block, () -> CONTAINMENT_EMITTER_IMPACT))
 			.item()
 			.build()
 			.register();

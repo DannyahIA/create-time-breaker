@@ -6,6 +6,7 @@
     "timebreaker:rf_cavity",
     "timebreaker:particle_injector",
     "timebreaker:temporal_discharger",
-    "timebreaker:temporal_chamber"
+    "timebreaker:temporal_chamber",
+    "timebreaker:containment_emitter"
   ]
 }

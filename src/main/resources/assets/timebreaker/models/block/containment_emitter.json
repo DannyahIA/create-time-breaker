@@ -1,0 +1,13 @@
+{
+  "parent": "minecraft:block/cube",
+  "render_type": "minecraft:cutout",
+  "textures": {
+    "particle": "create:block/brass_casing",
+    "north": "create:block/brass_gearbox",
+    "south": "create:block/refined_radiance_casing",
+    "east": "create:block/brass_casing",
+    "west": "create:block/brass_casing",
+    "up": "create:block/brass_casing",
+    "down": "create:block/brass_casing"
+  }
+}

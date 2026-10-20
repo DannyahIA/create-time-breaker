@@ -24,7 +24,8 @@ O anel é um tubo de feixe que o jogador passa ao longo de um túnel, como num a
 | Quadrupolo | Ímã de foco. Encapsula um tubo reto horizontal. |
 | Cavidade RF | Acelera o feixe. Encapsula um tubo reto horizontal e recebe um eixo vertical (por cima ou por baixo). 8 SU por RPM. |
 | Injetor | Controlador do anel, de fora, virado para qualquer peça. Desenha o feixe dentro dos tubos. |
-| Núcleo Temporal | Fase B. Dentro do anel; junta partículas, se carrega e forma os dois aros. |
+| Núcleo Temporal | Fase B. Gaiola dentro do anel que segura um mini buraco negro alimentado pelo feixe. |
+| Emissor de Contenção | Fase B. Em pares opostos em volta do núcleo, movido a eixo; segura o buraco negro. |
 
 Encapsular é clicar com o item no tubo; agachar com a chave inglesa tira a carcaça e devolve o item. Tem uma cena de Ponder ("Montando um Anel Acelerador") para as peças.
 
@@ -42,15 +43,30 @@ Encapsular é clicar com o item no tubo; agachar com a chave inglesa tira a carc
 - Com parte do anel em chunk descarregado, o injetor não muda nada até tudo carregar.
 - O feixe é desenhado por um renderizador do injetor: uma linha de luz no centro dos tubos, com os cantos da escada arredondados (algoritmo de Chaikin) para um anel em escada parecer redondo, e uma cabeça brilhante dando voltas, mais rápida quanto mais energia. Azul sem efeito, verde no nível 1, laranja com faíscas na zona instável, roxo no Dia Zero.
 
-### Fase B: núcleo temporal (implementado)
+### Fase B: núcleo de buraco negro (etapa 1 implementada)
 
-Os aros giroscópicos são gerados pela máquina, sem bearings.
+O núcleo segura um mini buraco negro. As relações são as reais, em escala de jogo (código em `content/core/BlackHole.java`):
 
-- O **Núcleo Temporal** (antiga Câmara Temporal) fica dentro do anel. Ele acha o injetor do anel em volta sozinho.
-- Enquanto o feixe está no nível 1 ou acima, o núcleo **junta partículas** do anel (partículas de portal convergindo para o centro) e se **carrega**. Com o feixe no Dia Zero, carrega do zero em 30 segundos; feixes mais fracos demoram proporcionalmente mais. Sem feixe, descarrega em 10 segundos.
-- Com a carga, **dois aros** se formam em volta do núcleo: um gira em torno do eixo vertical e o outro em torno de um eixo horizontal inclinado, como um giroscópio. Eles crescem, brilham e aceleram com a carga, na cor da faixa do feixe.
-- **Viajar exige carga total** e o feixe no Dia Zero. A viagem gasta a carga (os aros somem).
-- Os óculos no núcleo mostram se ele está dentro de um anel, a carga e se está pronto para viajar.
+- **Raio de Schwarzschild** rₛ = 2GM/c², aqui 0,2 bloco por unidade de massa.
+- **Sombra** de 2,598 rₛ (luz que passa mais perto cai), **esfera de fótons** em 1,5 rₛ, **borda interna do disco** (órbita estável mais interna, ISCO) em 3 rₛ.
+- **Radiação Hawking**: perde massa a K/M² por tick, então sozinho um buraco de massa M dura M³/3K. Com K = 1/60000: uma semente de 0,125 some em ~2 s, um buraco de 1 de massa dura ~17 min, um de 3 dura horas.
+- **Alimentação pelo feixe**: um feixe no Dia Zero alimenta 1 de massa em 30 s; mais fraco, proporcionalmente menos; abaixo do nível 1, nada.
+- **Massa crítica** √(K/alimentação): só acima dela a alimentação vence a evaporação. O equilíbrio é instável, como na física real: o buraco precisa ser semeado acima da crítica (1,25×) para crescer, e se o feixe enfraquecer abaixo do que a massa precisa, ele encolhe cada vez mais rápido até evaporar num **clarão de Hawking**. No Dia Zero a crítica é 0,1; no começo do nível 1, ~0,22.
+- **Acender**: só com contenção funcionando e o feixe no nível 1 ou acima.
+
+**Contenção** (código em `content/core/Containment.java`): buracos negros carregados (Reissner–Nordström) podem ser segurados eletromagneticamente, mas só com forças equilibradas.
+- **Emissor de Contenção**: bloco cinético com eixo atrás (como o Motor do Create), frente virada para o núcleo, a até 4 blocos, sem nada no meio. 4 SU por RPM.
+- Os emissores funcionam em **pares opostos**; cada eixo segura o que o emissor mais lento do par aguenta. Um par a 256 RPM segura 1 de massa; três pares, 3. Emissor sobrecarregado não segura nada.
+- O campo desvia a alimentação que passa da capacidade, então o buraco para de crescer nela.
+- **Rompimento**: se a capacidade ficar abaixo da massa por 2 s, ou se o núcleo for quebrado com um buraco dentro, ele se solta. Um buraco solto **cai**, como cairia de verdade: atravessa a matéria engolindo um poço até algo inquebrável (rocha-mãe) ou o fundo do mundo, puxa entidades (força ∝ M/r²), fere quem chega na sombra e engole itens. Some num clarão de Hawking lá embaixo.
+
+**Viagem ao Dia Zero**: precisa de pelo menos 1 de massa no buraco (logo, pelo menos um par de emissores a 256 RPM) e o feixe no Dia Zero. A viagem tira 1 de massa.
+
+**Visual sem shader** (`BlackHoleRenderer`): esfera preta com o tamanho da sombra (2,598 rₛ, que é como um buraco de Schwarzschild aparece de qualquer distância), anel de fótons sempre virado para a câmera, disco de acreção de 3 rₛ a 5 rₛ com temperatura ∝ r^(−3/4) e órbitas ∝ r^(−3/2) (o interior gira mais rápido). Os dois aros agora são as bobinas de contenção, logo fora do disco; aparecem só com contenção ligada. O núcleo virou uma gaiola aberta para o buraco aparecer lá dentro.
+
+Os óculos no núcleo mostram a contenção (capacidade e cada par), a massa e a capacidade, rₛ e sombra, aviso de contenção fraca, quanto tempo ele dura sem alimentação e se já dá para viajar.
+
+Próximas etapas: shader de lente gravitacional (a conta da demonstração rodando no jogo), a máquina do tempo de Morris–Thorne–Yurtsever (Δt = ∫(1 − 1/γ) dt), a esfera dos aros como área de efeito com as animações de fora e de dentro, e depois levar a área, a Âncora e os controles.
 
 ### Feixe (implementado)
 
@@ -170,6 +186,10 @@ Endgame. A máquina vai junto com o jogador, então não existe contador nem ris
 - [x] Fase A: túnel acelerador com tubo, dipolos, quadrupolos, cavidades RF, feixe renderizado e Ponder (com GameTests)
 - [x] Fase A.2: tubos como canos de fluido, anéis redondos, dipolo como encapsulamento (com GameTests)
 - [x] Fase B: núcleo temporal com carga, partículas e dois aros (com GameTests)
+- [x] Etapa 1: física do buraco negro (massa, Hawking, contenção, rompimento) e visual sem shader (com GameTests)
+- [ ] Etapa 2: shader de lente gravitacional
+- [ ] Etapa 3: máquina do tempo de Morris–Thorne–Yurtsever, área dos aros, animações
+- [ ] Etapa 4: levar a área, Âncora e controles
 - [ ] Fase C: ecos e rebobinar animado
 - [ ] Paradoxos: envelhecimento e causalidade
 - [ ] Fraturas
