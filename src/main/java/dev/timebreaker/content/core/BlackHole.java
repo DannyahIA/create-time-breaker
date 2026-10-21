@@ -139,7 +139,12 @@ public class BlackHole {
 	 * r = r_s / (2ε - ε²). It grows with the hole but stays about ten times wider.
 	 */
 	public static float fieldRadius(float mass) {
-		return schwarzschildRadius(mass) / (2 * FIELD_DILATION - FIELD_DILATION * FIELD_DILATION);
+		return fieldRadius(mass, FIELD_DILATION);
+	}
+
+	/** Radius where time dilation reaches the given fraction: how far a clock of that precision can measure the field. */
+	public static float fieldRadius(float mass, float dilation) {
+		return schwarzschildRadius(mass) / (2 * dilation - dilation * dilation);
 	}
 
 	/**

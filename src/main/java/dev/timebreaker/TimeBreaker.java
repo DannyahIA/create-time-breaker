@@ -14,6 +14,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.common.NeoForge;
 
 @Mod(TimeBreaker.MOD_ID)
@@ -30,11 +31,13 @@ public class TimeBreaker {
 
 	public TimeBreaker(IEventBus modEventBus, ModContainer modContainer) {
 		REGISTRATE.registerEventListeners(modEventBus);
+		modContainer.registerConfig(ModConfig.Type.SERVER, TBServerConfig.SPEC);
 
 		TBCreativeTabs.register(modEventBus);
 		TBBlocks.register();
 		TBBlockEntityTypes.register();
 		TBEntityTypes.register();
+		TBItems.register();
 		TBEffects.register(modEventBus);
 
 		NeoForge.EVENT_BUS.addListener(TemporalTravel::onPlayerTick);

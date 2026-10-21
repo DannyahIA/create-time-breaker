@@ -13,6 +13,7 @@ import dev.timebreaker.content.core.BlackHole;
 import dev.timebreaker.content.core.Containment;
 import dev.timebreaker.content.core.ContainmentEmitterBlock;
 import dev.timebreaker.content.core.FallingSingularity;
+import dev.timebreaker.content.core.FieldClock;
 import dev.timebreaker.content.core.Gravity;
 import dev.timebreaker.content.core.Vessel;
 import dev.timebreaker.content.ring.Beam;
@@ -218,6 +219,24 @@ public class CoreGameTests {
 	}
 
 	@GameTest(template = EMPTY)
+	public static void finerClocksReachFurther(GameTestHelper helper) {
+		float rs = BlackHole.schwarzschildRadius(3);
+		float previous = 0;
+		for (FieldClock clock : FieldClock.values()) {
+			float field = BlackHole.fieldRadius(3, clock.precision);
+			double dilation = 1 - Math.sqrt(1 - rs / field);
+			helper.assertTrue(Math.abs(dilation - clock.precision) / clock.precision < 1e-3,
+				clock + " should put the hoops where clocks run " + clock.precision + " slow, got " + dilation);
+			helper.assertTrue(field > previous, clock + " should reach further than the clock before it");
+			previous = field;
+		}
+		helper.assertTrue(!FieldClock.OPTICAL_LATTICE_CLOCK.locksOnto(BlackHole.Tier.STELLAR), "An optical clock can't lock onto a stellar hole");
+		helper.assertTrue(FieldClock.OPTICAL_LATTICE_CLOCK.locksOnto(BlackHole.Tier.SUPERMASSIVE), "but it can onto a supermassive one");
+		helper.assertTrue(FieldClock.INTERNAL.finer(FieldClock.CESIUM_CLOCK) == FieldClock.CESIUM_CLOCK, "Cesium is finer than the core's own clock");
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
 	public static void containmentCountsBalancedPairs(GameTestHelper helper) {
 		Containment containment = new Containment(Map.of(
 			Direction.EAST, 256f, Direction.WEST, 256f,
@@ -313,9 +332,13 @@ public class CoreGameTests {
 			if (Math.max(Math.abs(pos.getX() - 4), Math.max(Math.abs(pos.getY() - 4), Math.abs(pos.getZ() - 4))) == 2)
 				helper.setBlock(pos, TBBlocks.CONTAINMENT_GLASS.get());
 		helper.setBlock(new BlockPos(4, 3, 7), Blocks.STONE);
+		BlockPos regulator = new BlockPos(2, 5, 5);
+		helper.setBlock(regulator, TBBlocks.FIELD_REGULATOR.getDefaultState());
 
 		AtomicReference<Vessel> vessel = new AtomicReference<>(Vessel.scan(helper.getLevel(), helper.absolutePos(core)));
-		helper.assertTrue(vessel.get().sealed(), "A closed shell of containment glass should seal");
+		helper.assertTrue(vessel.get().sealed(), "A closed shell of containment glass should seal, regulator and all");
+		helper.assertTrue(vessel.get().regulators().contains(helper.absolutePos(regulator).asLong()),
+			"The vessel should know the regulator built into its wall");
 		helper.assertTrue(vessel.get().innerRadius() == 1.5f, "Walls two blocks out leave 1.5 of room, got " + vessel.get().innerRadius());
 		helper.assertTrue(vessel.get().contains(helper.absolutePos(new BlockPos(3, 5, 4))), "Blocks inside belong to the vessel");
 		helper.assertTrue(!vessel.get().contains(helper.absolutePos(new BlockPos(4, 4, 7))), "Blocks outside don't");

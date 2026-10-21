@@ -27,8 +27,9 @@ import net.minecraft.world.level.Level;
  * @param innerRadius distance from the core to the nearest wall, when sealed
  * @param interior    every block inside the shell, when sealed
  * @param leak        a block in or near the gap, when leaking
+ * @param regulators  field regulators built into the wall, when sealed
  */
-public record Vessel(State state, float innerRadius, LongSet interior, @Nullable BlockPos leak) {
+public record Vessel(State state, float innerRadius, LongSet interior, @Nullable BlockPos leak, LongSet regulators) {
 	public static final int MAX_RADIUS = 16;
 
 	public enum State {
@@ -37,10 +38,11 @@ public record Vessel(State state, float innerRadius, LongSet interior, @Nullable
 		SEALED
 	}
 
-	public static final Vessel NONE = new Vessel(State.NONE, 0, LongSets.EMPTY_SET, null);
+	public static final Vessel NONE = new Vessel(State.NONE, 0, LongSets.EMPTY_SET, null, LongSets.EMPTY_SET);
 
 	public static Vessel scan(Level level, BlockPos core) {
 		LongOpenHashSet interior = new LongOpenHashSet();
+		LongOpenHashSet regulators = new LongOpenHashSet();
 		Long2LongOpenHashMap cameFrom = new Long2LongOpenHashMap();
 		ArrayDeque<BlockPos> queue = new ArrayDeque<>();
 		interior.add(core.asLong());
@@ -58,6 +60,8 @@ public record Vessel(State state, float innerRadius, LongSet interior, @Nullable
 					return open(level, cameFrom, pos, nearestWall);
 				if (isWall(level, next)) {
 					nearestWall = Math.min(nearestWall, Math.sqrt(next.distSqr(core)));
+					if (level.getBlockState(next).getBlock() instanceof FieldRegulatorBlock)
+						regulators.add(key);
 					continue;
 				}
 				if (chessboardDistance(next, core) > MAX_RADIUS)
@@ -67,7 +71,7 @@ public record Vessel(State state, float innerRadius, LongSet interior, @Nullable
 				queue.add(next);
 			}
 		}
-		return new Vessel(State.SEALED, (float) nearestWall - 0.5f, interior, null);
+		return new Vessel(State.SEALED, (float) nearestWall - 0.5f, interior, null, regulators);
 	}
 
 	/**
@@ -93,7 +97,7 @@ public record Vessel(State state, float innerRadius, LongSet interior, @Nullable
 	}
 
 	private static Vessel leaking(@Nullable BlockPos leak) {
-		return new Vessel(State.LEAKING, 0, LongSets.EMPTY_SET, leak);
+		return new Vessel(State.LEAKING, 0, LongSets.EMPTY_SET, leak, LongSets.EMPTY_SET);
 	}
 
 	private static boolean betweenWalls(Level level, BlockPos pos) {

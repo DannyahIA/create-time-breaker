@@ -8,6 +8,7 @@
     "timebreaker:temporal_discharger",
     "timebreaker:temporal_chamber",
     "timebreaker:containment_emitter",
-    "timebreaker:containment_glass"
+    "timebreaker:containment_glass",
+    "timebreaker:field_regulator"
   ]
 }

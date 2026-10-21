@@ -15,7 +15,10 @@ import dev.timebreaker.TBLang;
 import it.unimi.dsi.fastutil.longs.LongSets;
 import dev.timebreaker.content.core.BlackHole;
 import dev.timebreaker.content.core.Containment;
+import dev.timebreaker.TBServerConfig;
 import dev.timebreaker.content.core.FallingSingularity;
+import dev.timebreaker.content.core.FieldClock;
+import dev.timebreaker.content.core.FieldRegulatorBlockEntity;
 import dev.timebreaker.content.core.Gravity;
 import dev.timebreaker.content.core.Vessel;
 import dev.timebreaker.content.rewind.TemporalRecorder;
@@ -74,6 +77,10 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 	private Containment containment = Containment.NONE;
 	private Vessel vessel = Vessel.NONE;
 	private float capacity;
+	// The finest clock in the vessel's wall the hole can lock onto, the finest fitted at all, and the field's radius.
+	private FieldClock clock = FieldClock.INTERNAL;
+	private FieldClock fittedClock = FieldClock.INTERNAL;
+	private float fieldRadius;
 	private boolean loose;
 	private boolean feeding;
 	private boolean inRing;
@@ -137,7 +144,13 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 			}
 		if (hole.getMass() > 0)
 			Gravity.pull(level, Vec3.atCenterOf(worldPosition), hole.getMass(), this::canReach);
-		boolean timeChanged = timeMachine.tick(level, worldPosition, holdsHole(), energy, capacity);
+		float previousRadius = fieldRadius;
+		FieldClock previousClock = clock;
+		updateField();
+		int recordRadius = (int) Math.ceil(Math.min(TimeMachine.MAX_RECORD_RADIUS,
+			Math.min(TBServerConfig.maxFieldRadius(), BlackHole.fieldRadius(capacity, clock.precision))));
+		boolean timeChanged = timeMachine.tick(level, worldPosition, holdsHole(), energy, recordRadius)
+			|| Math.abs(fieldRadius - previousRadius) >= 0.25f || clock != previousClock;
 		if (injector != null)
 			injector.linkCore(worldPosition, holdsHole());
 
@@ -163,13 +176,32 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 
 	/** Called by the ring's injector on a discharge: sends the temporal field back through the wormhole. */
 	public TemporalRecorder.Result jump() {
-		TemporalRecorder.Result result = timeMachine.jump(level, worldPosition, BlackHole.fieldRadius(hole.getMass()));
+		TemporalRecorder.Result result = timeMachine.jump(level, worldPosition, Math.min(fieldRadius, TimeMachine.MAX_RECORD_RADIUS));
 		sync();
 		return result;
 	}
 
 	public TimeMachine getTimeMachine() {
 		return timeMachine;
+	}
+
+	/**
+	 * Finds the finest running clock among the regulators in the vessel's wall that the hole is heavy enough for, and
+	 * how far the field reaches with it.
+	 */
+	private void updateField() {
+		BlackHole.Tier tier = BlackHole.Tier.of(hole.getMass());
+		clock = FieldClock.INTERNAL;
+		fittedClock = FieldClock.INTERNAL;
+		for (long packed : vessel.regulators()) {
+			if (!(level.getBlockEntity(BlockPos.of(packed)) instanceof FieldRegulatorBlockEntity regulator))
+				continue;
+			FieldClock running = regulator.getRunningClock();
+			fittedClock = fittedClock.finer(running);
+			if (running.locksOnto(tier))
+				clock = clock.finer(running);
+		}
+		fieldRadius = Math.min(TBServerConfig.maxFieldRadius(), BlackHole.fieldRadius(hole.getMass(), clock.precision));
 	}
 
 	/** Free space around the hole: up to the nearest emitter, or the vessel's wall. */
@@ -272,7 +304,7 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 		previousSpin = spin;
 		spin = (spin + 2 + 6 * Math.min(3, hole.getMass())) % 360;
 		previousField = field;
-		field += (BlackHole.fieldRadius(hole.getMass()) - field) * 0.05f;
+		field += (fieldRadius - field) * 0.05f;
 
 		RandomSource random = level.random;
 		Vec3 center = Vec3.atCenterOf(worldPosition);
@@ -364,7 +396,7 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 
 	@Override
 	protected AABB createRenderBoundingBox() {
-		return new AABB(worldPosition).inflate(Math.max(5, BlackHole.fieldRadius(hole.getMass()) + 2));
+		return new AABB(worldPosition).inflate(Math.max(5, fieldRadius + 2));
 	}
 
 	@Override
@@ -376,6 +408,9 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 		tag.putBoolean("InRing", inRing);
 		tag.putString("Band", band.name());
 		tag.putFloat("Capacity", capacity);
+		tag.putFloat("FieldRadius", fieldRadius);
+		tag.putString("Clock", clock.name());
+		tag.putString("FittedClock", fittedClock.name());
 		tag.putBoolean("Loose", loose);
 		tag.put("TimeMachine", timeMachine.write());
 		CompoundTag strengths = new CompoundTag();
@@ -406,6 +441,9 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 			band = Beam.Band.NONE;
 		}
 		capacity = tag.getFloat("Capacity");
+		fieldRadius = tag.getFloat("FieldRadius");
+		clock = clockNamed(tag.getString("Clock"));
+		fittedClock = clockNamed(tag.getString("FittedClock"));
 		loose = tag.getBoolean("Loose");
 		timeMachine.read(tag.getCompound("TimeMachine"), clientPacket);
 		CompoundTag strengths = tag.getCompound("Containment");
@@ -430,7 +468,7 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 			state = Vessel.State.NONE;
 		}
 		vessel = new Vessel(state, shell.getFloat("InnerRadius"), LongSets.EMPTY_SET,
-			shell.contains("Leak") ? BlockPos.of(shell.getLong("Leak")) : null);
+			shell.contains("Leak") ? BlockPos.of(shell.getLong("Leak")) : null, LongSets.EMPTY_SET);
 		invalidateRenderBoundingBox();
 	}
 
@@ -546,9 +584,7 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 			.style(ChatFormatting.GRAY)
 			.forGoggles(tooltip, 1);
 		if (capacity > 0)
-			TBLang.translate("gui.goggles.core.field", format(BlackHole.fieldRadius(mass)))
-				.style(ChatFormatting.GRAY)
-				.forGoggles(tooltip, 1);
+			addFieldTooltip(tooltip);
 
 		if (!vessel.sealed() && mass >= BlackHole.BONDI_MASS)
 			TBLang.translate("gui.goggles.core.accreting").style(ChatFormatting.RED).forGoggles(tooltip, 1);
@@ -583,6 +619,29 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 			TBLang.translate("gui.goggles.core.needs_mass", format(TRIP_MASS))
 				.style(ChatFormatting.DARK_GRAY)
 				.forGoggles(tooltip, 1);
+	}
+
+	private void addFieldTooltip(List<Component> tooltip) {
+		TBLang.translate("gui.goggles.core.field", format(fieldRadius), TBLang.translate(clock.langKey()).component())
+			.style(ChatFormatting.GRAY)
+			.forGoggles(tooltip, 1);
+		if (fittedClock != clock)
+			TBLang.translate("gui.goggles.core.field.no_lock", TBLang.translate(fittedClock.langKey()).component(),
+					TBLang.translate(fittedClock.minTier.langKey()).component())
+				.style(ChatFormatting.GOLD)
+				.forGoggles(tooltip, 1);
+		if (fieldRadius > TimeMachine.MAX_RECORD_RADIUS)
+			TBLang.translate("gui.goggles.core.field.jump_reach", TimeMachine.MAX_RECORD_RADIUS)
+				.style(ChatFormatting.DARK_GRAY)
+				.forGoggles(tooltip, 1);
+	}
+
+	private static FieldClock clockNamed(String name) {
+		try {
+			return FieldClock.valueOf(name);
+		} catch (IllegalArgumentException e) {
+			return FieldClock.INTERNAL;
+		}
 	}
 
 	private static String format(float value) {

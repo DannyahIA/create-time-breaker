@@ -1,6 +1,7 @@
 {
   "values": [
     "timebreaker:containment_glass",
-    "timebreaker:containment_emitter"
+    "timebreaker:containment_emitter",
+    "timebreaker:field_regulator"
   ]
 }

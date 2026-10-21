@@ -1,0 +1,27 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "timebreaker:block/field_regulator"
+    },
+    "facing=south": {
+      "model": "timebreaker:block/field_regulator",
+      "y": 180
+    },
+    "facing=east": {
+      "model": "timebreaker:block/field_regulator",
+      "y": 90
+    },
+    "facing=west": {
+      "model": "timebreaker:block/field_regulator",
+      "y": 270
+    },
+    "facing=up": {
+      "model": "timebreaker:block/field_regulator",
+      "x": 270
+    },
+    "facing=down": {
+      "model": "timebreaker:block/field_regulator",
+      "x": 90
+    }
+  }
+}

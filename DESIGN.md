@@ -207,11 +207,16 @@ Shader de pós-processamento (`assets/timebreaker/shaders/program/lensing.fsh`) 
 - A queda no buraco continua com a versão estilizada em tela, com o buraco à frente.
 - **Aros**: feixes de energia dobrados em anel, desenhados como o feixe do sinalizador: núcleo com a textura do feixe correndo ao longo do anel, dentro de uma luva translúcida, ambos na cor do feixe e com luz própria (`FieldHoops`).
 
-### Expansão do campo (proposta)
+### Expansão do campo: Regulador de Campo (implementado)
 
 O raio dos aros é onde os relógios andam ε mais devagar: R = rₛ / (2ε − ε²) ≈ rₛ/2ε. Hoje ε é fixo em 5%, e o campo fica em ~10 rₛ (no máximo ~31 blocos). Para crescer o campo sem crescer o buraco, a alavanca física é **medir dilatações menores**: com um relógio melhor, a máquina "segura" o espaço-tempo até mais longe. Relógios ópticos reais detectam dilatação gravitacional de 10⁻¹⁸, a de levantar o relógio 1 cm do chão.
 
-**Regulador de Campo**: um bloco embutido na parede do vaso, como os emissores, com um relógio de referência. O campo vai até onde a dilatação iguala a precisão do relógio. Cada relógio pede um tier mínimo de buraco, porque abaixo dele o sinal do campo àquela distância some no ruído do relógio.
+**Regulador de Campo** (`FieldRegulatorBlock`, `FieldClock`): um bloco embutido na parede do vaso, como os emissores (conta como parede, tag `vessel_walls`), com um relógio de referência. O campo vai até onde a dilatação iguala a precisão do relógio.
+- Encaixa-se o relógio usando-o no regulador; agachado com a mão vazia, ele sai. Quebrar o regulador devolve o relógio.
+- O relógio só funciona com o **eixo atrás girando** e a rede sem sobrecarga (2 SU por RPM). Parado, vale o relógio do próprio núcleo.
+- Cada relógio pede um **tier mínimo** de buraco, porque abaixo dele o sinal do campo àquela distância some no ruído do relógio. O núcleo usa o relógio mais fino que trava. Os óculos avisam quando há um relógio melhor encaixado que ainda não trava.
+- Raio limitado pela opção de servidor `maxFieldRadius`, com padrão de **256 blocos** (vai de 16 a 4096).
+- Relógios são itens: Cronômetro de Latão, Oscilador de Quartzo Rosa, Relógio de Césio, Relógio Óptico de Rede. Ainda sem receitas, como o resto do mod.
 
 | Relógio | ε | Raio | Raio máximo (6 de massa) | Pede |
 |---|---|---|---|---|
@@ -221,10 +226,23 @@ O raio dos aros é onde os relógios andam ε mais devagar: R = rₛ / (2ε − 
 | Relógio atômico de césio | 0,05% | 1000 rₛ | 3000 | Tier IV |
 | Relógio óptico de rede | 0,01% | 5000 rₛ | 15000 | Tier V |
 
-Custos e limites:
-- Força rotacional para manter o regulador sincronizado, crescendo com o raio.
-- **Gravação**: hoje é a esfera inteira a cada snapshot, o que só vai até ~39 blocos de raio. Para campos grandes, a gravação passa a guardar só as seções de chunk que mudaram, e em disco.
-- **Opção de servidor** com o raio máximo, porque mover áreas desse tamanho (etapa 4) custa caro.
+Limite atual: a gravação ainda é a esfera inteira a cada snapshot, o que só vai até **39 blocos** de raio. Campos maiores aparecem nos aros e nos óculos, mas os saltos alcançam só os 39 blocos de dentro, e os óculos avisam. Para campos grandes, a gravação precisa passar a guardar só as seções de chunk que mudaram (cópia na escrita, por mixin em `LevelChunk.setBlockState`), em disco. Isso entra junto com a etapa 4, que precisa do mesmo para mover áreas grandes.
+
+### Vidro conectado e leitura de fora (implementados)
+
+- O **Vidro de Contenção** usa as texturas conectadas do Create (tipo `OMNIDIRECTIONAL`): vidros vizinhos viram uma janela só, com moldura apenas na borda de fora. A folha de 8×8 peças é gerada por script, no layout que o Create espera (lido da folha do vidro emoldurado dele), mas com o nosso desenho.
+- **Óculos em qualquer vidro** de um vaso selado mostram o painel do núcleo lá dentro (`IProxyHoveringInformation` do Create). Isso dá para ler o buraco de fora, mesmo nos tiers grandes.
+
+### Desligamento seguro (proposta, a discutir)
+
+Um buraco negro não "desliga": dá para segurá-lo, encolhê-lo ou levá-lo embora. Hoje, parar os emissores leva à ruptura, e parar o anel com o buraco solto o derruba. A proposta tem três modos, num **Painel de Controle** embutido na parede do vaso, que liga por redstone e mostra o estado:
+1. **Operar**: como hoje.
+2. **Espera**: o injetor para de alimentar o buraco, e ele fica parado no vácuo, evaporando devagar (Hawking). É seguro enquanto os emissores girarem. Serve para mexer no anel sem perder o buraco.
+3. **Desligamento**: a massa sai pelo buraco de minhoca. Massa que atravessa um buraco de minhoca passa de uma boca para a outra (Frolov e Novikov). Com o feixe rodando, a boca que viaja no feixe recebe a massa, e o anel a irradia como luz síncrotron, o mesmo mecanismo que limita a energia do feixe. Assim, anéis maiores esvaziam o buraco mais rápido. Abaixo de ~0,3 de massa, a própria radiação Hawking termina o serviço num clarão inofensivo (dura menos de 30 s). Se o anel parar no meio, o desligamento só pausa, e o buraco continua preso.
+
+Mais uma camada de segurança: um **volante** nos emissores, que segura o buraco por alguns segundos se a rotação cair, dando tempo de reagir. Hoje só existe a margem de 110% sobre a capacidade.
+
+**Gravímetro** (proposta): um instrumento para pôr em qualquer lugar fora do vaso. Ele mede a aceleração gravitacional e a distância até o buraco e calcula a massa por M = a·r²/G, como os gravímetros supercondutores de verdade. Daí tira rₛ, tier e campo, e serve de fonte para o Display Link do Create e para comparadores.
 
 Próximas etapas: levar a área ao Dia Zero, a Âncora e os controles (etapa 4).
 
@@ -361,7 +379,11 @@ Endgame. A máquina vai junto com o jogador, então não existe contador nem ris
 - [ ] Singularidade descontrolada: buraco que para acima da massa de Bondi não some mais e come uma esfera crescente (opção de servidor); contenção por fome, canhão de massa ou Extrator de Penrose
 - [x] Etapa 3: máquina do tempo de Morris–Thorne–Yurtsever, área dos aros, animações (com GameTests)
 - [x] Revisão visual: traçador de geodésicas com disco procedural (Doppler e desvio gravitacional), lente estendida sem costura, aros como feixes de energia
-- [ ] Regulador de Campo: expansão dos aros por relógios de precisão, ligada aos tiers (proposta acima)
+- [x] Regulador de Campo: expansão dos aros por relógios de precisão, ligada aos tiers (com GameTests)
+- [x] Vidro de contenção com texturas conectadas; óculos no vidro leem o núcleo
+- [ ] Desligamento seguro: Painel de Controle com espera e drenagem pelo buraco de minhoca (proposta)
+- [ ] Gravímetro: medir o buraco de fora, com Display Link e comparador (proposta)
+- [ ] Gravação por seções que mudaram, para campos acima de 39 blocos (junto com a etapa 4)
 - [ ] Etapa 4: levar a área, Âncora e controles
 - [ ] Armadura Sintonizada: viagem pessoal de ida e volta ao Dia Zero; sem ela, o jogador fica preso lá (substitui o cordão de 5 minutos)
 - [ ] Medidor do anel: bloco no estilo do stressômetro do Create, que observa a tubulação e mede o raio do acelerador e do feixe

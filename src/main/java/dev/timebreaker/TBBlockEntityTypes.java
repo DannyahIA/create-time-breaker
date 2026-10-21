@@ -8,7 +8,8 @@ import com.simibubi.create.foundation.data.CreateRegistrate;
 import com.tterrag.registrate.util.entry.BlockEntityEntry;
 
 import dev.timebreaker.content.core.ContainmentEmitterBlockEntity;
-import dev.timebreaker.content.core.ContainmentEmitterRenderer;
+import dev.timebreaker.content.core.FieldRegulatorBlockEntity;
+import dev.timebreaker.content.core.HalfShaftRenderer;
 import dev.timebreaker.content.ring.ParticleInjectorBlockEntity;
 import dev.timebreaker.content.ring.ParticleInjectorRenderer;
 import dev.timebreaker.content.ring.RFCavityBlockEntity;
@@ -41,7 +42,14 @@ public class TBBlockEntityTypes {
 		.blockEntity("containment_emitter", ContainmentEmitterBlockEntity::new)
 		.visual(() -> OrientedRotatingVisual.of(AllPartialModels.SHAFT_HALF), false)
 		.validBlocks(TBBlocks.CONTAINMENT_EMITTER)
-		.renderer(() -> ContainmentEmitterRenderer::new)
+		.renderer(() -> HalfShaftRenderer::new)
+		.register();
+
+	public static final BlockEntityEntry<FieldRegulatorBlockEntity> FIELD_REGULATOR = REGISTRATE
+		.blockEntity("field_regulator", FieldRegulatorBlockEntity::new)
+		.visual(() -> OrientedRotatingVisual.of(AllPartialModels.SHAFT_HALF), false)
+		.validBlocks(TBBlocks.FIELD_REGULATOR)
+		.renderer(() -> HalfShaftRenderer::new)
 		.register();
 
 	public static void register() {}

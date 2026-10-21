@@ -2,11 +2,13 @@ package dev.timebreaker;
 
 import com.simibubi.create.api.stress.BlockStressValues;
 import com.simibubi.create.foundation.data.CreateRegistrate;
+import com.simibubi.create.foundation.block.connected.SimpleCTBehaviour;
 import com.simibubi.create.foundation.data.SharedProperties;
 import com.tterrag.registrate.util.entry.BlockEntry;
 
 import dev.timebreaker.content.core.ContainmentEmitterBlock;
 import dev.timebreaker.content.core.ContainmentGlassBlock;
+import dev.timebreaker.content.core.FieldRegulatorBlock;
 import dev.timebreaker.content.rewind.TemporalDischargerBlock;
 import dev.timebreaker.content.ring.BeamConductor;
 import dev.timebreaker.content.ring.BeamPipeBlock;
@@ -24,6 +26,7 @@ public class TBBlocks {
 	// Stress impact per RPM, same scale as Create's own consumers (millstone 4, crushing wheel 8).
 	public static final double RF_CAVITY_IMPACT = 8.0;
 	public static final double CONTAINMENT_EMITTER_IMPACT = 4.0;
+	public static final double FIELD_REGULATOR_IMPACT = 2.0;
 
 	public static final BlockEntry<BeamPipeBlock> BEAM_PIPE =
 		REGISTRATE.block("beam_pipe", BeamPipeBlock::new)
@@ -108,6 +111,17 @@ public class TBBlocks {
 				.isRedstoneConductor((state, level, pos) -> false)
 				.isSuffocating((state, level, pos) -> false)
 				.isViewBlocking((state, level, pos) -> false))
+			.onRegister(CreateRegistrate.connectedTextures(() -> new SimpleCTBehaviour(TBSpriteShifts.CONTAINMENT_GLASS)))
+			.item()
+			.build()
+			.register();
+
+	public static final BlockEntry<FieldRegulatorBlock> FIELD_REGULATOR =
+		REGISTRATE.block("field_regulator", FieldRegulatorBlock::new)
+			.initialProperties(SharedProperties::softMetal)
+			.properties(p -> p.mapColor(MapColor.TERRACOTTA_YELLOW)
+				.noOcclusion())
+			.onRegister(block -> BlockStressValues.IMPACTS.register(block, () -> FIELD_REGULATOR_IMPACT))
 			.item()
 			.build()
 			.register();

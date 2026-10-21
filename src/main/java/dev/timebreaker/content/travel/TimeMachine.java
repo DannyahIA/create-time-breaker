@@ -4,7 +4,6 @@ import java.util.List;
 
 import org.jetbrains.annotations.Nullable;
 
-import dev.timebreaker.content.core.BlackHole;
 import dev.timebreaker.content.core.Wormhole;
 import dev.timebreaker.content.rewind.AreaSnapshot;
 import dev.timebreaker.content.rewind.RewindRegion;
@@ -39,6 +38,8 @@ import net.minecraft.world.phys.Vec3;
 public class TimeMachine {
 	public static final int DEPARTURE_TICKS = 20 * 10;
 	public static final int FRAME_TICKS = 8;
+	/** Largest ball the snapshot recording can hold ({@link RewindRegion#MAX_VOLUME}); bigger fields jump only this much. */
+	public static final int MAX_RECORD_RADIUS = 39;
 
 	public enum Phase {
 		NONE,
@@ -68,10 +69,10 @@ public class TimeMachine {
 	/**
 	 * Advances the machine one tick. Returns whether anything players see changed.
 	 *
-	 * @param holeHeld whether the core holds a black hole, which is what keeps the wormhole open
-	 * @param capacity mass the containment can hold: the field it will reach sets the area recorded
+	 * @param holeHeld     whether the core holds a black hole, which is what keeps the wormhole open
+	 * @param recordRadius radius of the ball to record: as far as the field will reach once the hole is full
 	 */
-	public boolean tick(Level level, BlockPos core, boolean holeHeld, float beamEnergy, float capacity) {
+	public boolean tick(Level level, BlockPos core, boolean holeHeld, float beamEnergy, int recordRadius) {
 		long now = level.getGameTime();
 		long gapSeconds = wormhole.gapTicks() / 20;
 		Phase phaseBefore = phase;
@@ -89,7 +90,6 @@ public class TimeMachine {
 			gamma = Beam.lorentzFactor(beamEnergy);
 			// The recording holds still during a jump: its frames have to fit the area they were taken over.
 			if (phase == Phase.NONE) {
-				int recordRadius = Mth.ceil(BlackHole.fieldRadius(capacity));
 				recorder.setArea(recordRadius, () -> RewindRegion.sphere(level, core, recordRadius));
 				recorder.tick(level, now, true);
 			}
