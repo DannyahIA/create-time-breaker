@@ -130,17 +130,19 @@ public class CoreGameTests {
 	}
 
 	@GameTest(template = EMPTY)
-	public static void fullHoleInOpenAirBreaksFree(GameTestHelper helper) {
+	public static void leakGivesTimeBeforeTheHoleBreaksLoose(GameTestHelper helper) {
 		BlackHole exposed = new BlackHole();
 		exposed.load(1, 0);
 		BlackHole.Event event = BlackHole.Event.NONE;
 		int ticks = 0;
-		while (event == BlackHole.Event.NONE && ticks < 200) {
+		while (event == BlackHole.Event.NONE && ticks < 2000) {
 			event = exposed.tick(Beam.DAY_ZERO, 1, BlackHole.OPEN_AIR);
 			ticks++;
 		}
 		helper.assertTrue(event == BlackHole.Event.BREACH,
-			"A hole at capacity keeps swallowing air past what the containment holds, and breaks free; got " + event);
+			"A full hole in open air keeps swallowing air past what the containment holds, and breaks loose; got " + event);
+		// Growing by e every five minutes, it takes ln(1.1) of that to pass the breaking point: about half a minute.
+		helper.assertTrue(ticks > 20 * 25 && ticks < 20 * 35, "That should take about half a minute to fix the leak, took " + ticks);
 
 		BlackHole sealed = new BlackHole();
 		sealed.load(1, 0);
@@ -149,6 +151,46 @@ public class CoreGameTests {
 				"The same hole in vacuum should stay put");
 		helper.assertTrue(sealed.getMass() == 1, "and stay full, got " + sealed.getMass());
 		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void eddingtonLimitKeepsGrowthExponential(GameTestHelper helper) {
+		helper.assertTrue(BlackHole.accretionRate(4, BlackHole.OPEN_AIR) == 4f / BlackHole.SALPETER_TICKS,
+			"A big hole in air should accrete at the Eddington limit, not the Bondi rate");
+		BlackHole loose = new BlackHole();
+		loose.load(4, 0);
+		for (int i = 0; i < BlackHole.SALPETER_TICKS; i++)
+			loose.drift(BlackHole.OPEN_AIR);
+		double expected = 4 * Math.E;
+		helper.assertTrue(Math.abs(loose.getMass() - expected) / expected < 0.01,
+			"Over one Salpeter time it should grow by e, to " + expected + ", got " + loose.getMass());
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY)
+	public static void ringFieldHoldsLooseHolesByEnergy(GameTestHelper helper) {
+		helper.assertTrue(TemporalChamberBlockEntity.trapCapacity(7000) == 7, "A 7000 beam should hold 7 mass in place");
+		helper.assertTrue(TemporalChamberBlockEntity.trapCapacity(0) == 0, "With no beam nothing holds it up");
+		helper.succeed();
+	}
+
+	@GameTest(template = EMPTY, timeoutTicks = 200)
+	public static void looseHoleEatsItsSurroundings(GameTestHelper helper) {
+		BlockPos middle = new BlockPos(4, 1, 4);
+		BlockPos bedrock = new BlockPos(3, 1, 4);
+		for (BlockPos pos : BlockPos.betweenClosed(middle.offset(-1, -1, -1), middle.offset(1, 1, 1)))
+			helper.setBlock(pos, Blocks.STONE);
+		helper.setBlock(bedrock, Blocks.BEDROCK);
+		Vec3 center = helper.absoluteVec(Vec3.atCenterOf(middle));
+		helper.onEachTick(() -> Gravity.swallowBlocks(helper.getLevel(), center, 1.8f, 6, helper.absolutePos(middle)));
+
+		helper.succeedWhen(() -> {
+			for (BlockPos pos : BlockPos.betweenClosed(middle.offset(-1, -1, -1), middle.offset(1, 1, 1)))
+				if (!pos.equals(middle) && !pos.equals(bedrock))
+					helper.assertBlockPresent(Blocks.AIR, pos);
+			helper.assertBlockPresent(Blocks.STONE, middle);
+			helper.assertBlockPresent(Blocks.BEDROCK, bedrock);
+		});
 	}
 
 	@GameTest(template = EMPTY)

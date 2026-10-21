@@ -8,6 +8,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.timebreaker.content.core.BlackHole;
 import dev.timebreaker.content.core.BlackHoleRenderer;
 import dev.timebreaker.content.core.Containment;
+import dev.timebreaker.content.ring.Beam;
 import dev.timebreaker.content.ring.BeamGeometry;
 import dev.timebreaker.content.ring.ParticleInjectorRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -22,6 +23,8 @@ import net.minecraft.world.phys.Vec3;
  * field. The hoops mark where clocks run 5% slow ({@link BlackHole#fieldRadius}), about ten Schwarzschild radii out,
  * so they open up far faster than the hole itself grows. Each turns about its own axis like the rings of an
  * armillary sphere, and together they sweep out the sphere that a trip will take along.
+ *
+ * <p>A loose hole shakes in the ring's field, the emitters' beams no longer reach it and the hoops burn orange.
  */
 public class TemporalChamberRenderer implements BlockEntityRenderer<TemporalChamberBlockEntity> {
 	private static final Vec3 CENTER = new Vec3(0.5, 0.5, 0.5);
@@ -43,17 +46,20 @@ public class TemporalChamberRenderer implements BlockEntityRenderer<TemporalCham
 			return;
 
 		float spin = core.getSpin(partialTicks);
-		BlackHoleRenderer.render(poseStack, buffers, CENTER, Vec3.atCenterOf(core.getBlockPos()), mass, spin, core.getDiscLimit());
-		if (core.getCapacity() <= 0)
+		Vec3 shake = core.isLoose() ? shake(spin, BlackHole.schwarzschildRadius(mass)) : Vec3.ZERO;
+		BlackHoleRenderer.render(poseStack, buffers, CENTER.add(shake), Vec3.atCenterOf(core.getBlockPos()).add(shake), mass, spin,
+			core.getDiscLimit());
+		if (core.getCapacity() <= 0 && !core.isLoose())
 			return;
 
 		VertexConsumer buffer = buffers.getBuffer(RenderType.lightning());
 		Matrix4f pose = poseStack.last().pose();
-		chargeBeams(buffer, pose, core.getContainment(), spin);
+		if (!core.isLoose())
+			chargeBeams(buffer, pose, core.getContainment(), spin);
 
 		float radius = core.getFieldRadius(partialTicks);
 		float thickness = 0.03f + radius * 0.004f;
-		float[] color = ParticleInjectorRenderer.bandColor(core.getBand());
+		float[] color = ParticleInjectorRenderer.bandColor(core.isLoose() ? Beam.Band.UNSTABLE : core.getBand());
 		double angle = Math.toRadians(spin);
 		for (int i = 0; i < HOOP_AXES.length; i++) {
 			Vec3 axis = HOOP_AXES[i];
@@ -64,6 +70,13 @@ public class TemporalChamberRenderer implements BlockEntityRenderer<TemporalCham
 			// Slightly different radii so the hoops never fight where they cross.
 			BeamGeometry.hoop(buffer, pose, CENTER, swing, axis, radius * (1 - 0.015f * i), thickness, color, 0.7f);
 		}
+	}
+
+	/** A loose hole wobbles about the middle of the trap. */
+	private static Vec3 shake(float spin, float radius) {
+		double angle = Math.toRadians(spin * 11);
+		double amount = 0.08 + radius * 0.06;
+		return new Vec3(Math.sin(angle), Math.sin(angle * 1.7) * 0.5, Math.cos(angle * 1.3)).scale(amount);
 	}
 
 	/** Each working emitter's beam of charge, flickering as it feeds the hole. */

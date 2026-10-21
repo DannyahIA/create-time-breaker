@@ -27,7 +27,6 @@ public class FallingSingularity extends Entity {
 	private static final EntityDataAccessor<Float> MASS = SynchedEntityData.defineId(FallingSingularity.class, EntityDataSerializers.FLOAT);
 	private static final double GRAVITY = 0.04;
 	private static final double TERMINAL_SPEED = 0.6;
-	private static final float MASS_PER_BLOCK = 0.0001f;
 
 	private double fallSpeed;
 
@@ -64,6 +63,7 @@ public class FallingSingularity extends Entity {
 		if (level().isClientSide) {
 			Vec3 offset = new Vec3(random.nextGaussian(), random.nextGaussian(), random.nextGaussian()).normalize().scale(2);
 			level().addParticle(ParticleTypes.PORTAL, getX(), getY(), getZ(), offset.x, offset.y, offset.z);
+			Gravity.pull(level(), position(), getMass(), entity -> true);
 			return;
 		}
 
@@ -80,14 +80,14 @@ public class FallingSingularity extends Entity {
 			return;
 		}
 
-		float radius = BlackHole.schwarzschildRadius(mass) * BlackHole.SHADOW_FACTOR + 0.5f;
+		float radius = Gravity.swallowRadius(mass);
 		Float swallowed = swallowBlocks(radius);
 		if (swallowed == null) {
 			vanish();
 			return;
 		}
 		mass += swallowed;
-		Gravity.pull((ServerLevel) level(), position(), mass, entity -> true);
+		Gravity.pull(level(), position(), mass, entity -> true);
 		setMass(mass);
 	}
 
@@ -109,7 +109,7 @@ public class FallingSingularity extends Entity {
 				continue;
 			}
 			level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
-			gained += MASS_PER_BLOCK;
+			gained += BlackHole.MASS_PER_BLOCK;
 		}
 		return gained;
 	}

@@ -48,6 +48,11 @@ import net.minecraft.world.phys.Vec3;
  * <p>The hole can grow as large as the emitters can hold and the room around it allows: its innermost stable orbit
  * has to stay clear of the nearest emitter or vessel wall. Out in the open it swallows the air and pulls in
  * whatever comes near (see {@link Gravity}); a sealed {@link Vessel} keeps it in vacuum and everyone outside safe.
+ *
+ * <p>If the containment gives way, the hole breaks <em>loose</em>. It is charged, so while the ring's field is up it
+ * stays trapped where it is, like a particle in a Penning trap, but nothing keeps it fed or clean any more: it
+ * swallows the air and the blocks around it and grows, slowly, at the Eddington limit. Containment that can hold it
+ * again recaptures it. If the ring's beam stops, or the hole outgrows what its field can hold, it falls.
  */
 public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHaveGoggleInformation {
 	/** Mass a trip to Day Zero takes out of the hole: a stellar one. One pair of emitters at 128 RPM holds this much. */
@@ -55,11 +60,16 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 	private static final int CONTAINMENT_SCAN_INTERVAL = 10;
 	private static final int VESSEL_SCAN_INTERVAL = 40;
 	private static final int RING_SEARCH_INTERVAL = 40;
+	/** The ring's field holds a loose hole of up to one mass per this much beam energy. */
+	public static final float TRAP_ENERGY_PER_MASS = 1000;
+	/** Blocks a loose hole tries to swallow each tick, at random within its reach. */
+	private static final int SWALLOW_SAMPLES = 6;
 
 	private final BlackHole hole = new BlackHole();
 	private Containment containment = Containment.NONE;
 	private Vessel vessel = Vessel.NONE;
 	private float capacity;
+	private boolean loose;
 	private boolean feeding;
 	private boolean inRing;
 	private Beam.Band band = Beam.Band.NONE;
@@ -110,22 +120,26 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 		ParticleInjectorBlockEntity injector = findInjector();
 		float energy = injector == null ? 0 : injector.getBeamEnergy();
 		boolean wasOverloaded = hole.isOverloaded();
-		switch (hole.tick(energy, capacity, vessel.airDensity())) {
-			case IGNITED -> effects(SoundEvents.BEACON_ACTIVATE, 0.6f);
-			case EVAPORATED -> hawkingFlash();
-			case BREACH -> breach();
-			default -> {}
-		}
-		if (hole.getMass() > 0 && level instanceof ServerLevel serverLevel)
-			Gravity.pull(serverLevel, Vec3.atCenterOf(worldPosition), hole.getMass(), this::canReach);
+		boolean wasLoose = loose;
+		if (loose)
+			tickLoose(energy);
+		else
+			switch (hole.tick(energy, capacity, vessel.airDensity())) {
+				case IGNITED -> effects(SoundEvents.BEACON_ACTIVATE, 0.6f);
+				case EVAPORATED -> hawkingFlash();
+				case BREACH -> breakLoose(energy);
+				default -> {}
+			}
+		if (hole.getMass() > 0)
+			Gravity.pull(level, Vec3.atCenterOf(worldPosition), hole.getMass(), this::canReach);
 
 		Beam.Band nextBand = injector == null ? Beam.Band.NONE : injector.getBeamBand();
-		boolean nextFeeding = hole.getMass() > 0 && BlackHole.feedRate(energy) > 0;
+		boolean nextFeeding = !loose && hole.getMass() > 0 && BlackHole.feedRate(energy) > 0;
 		boolean changed = Math.abs(hole.getMass() - syncedMass) >= 0.01f
 			|| capacity != syncedCapacity
 			|| vessel.state() != syncedVessel.state() || vessel.innerRadius() != syncedVessel.innerRadius()
 			|| !Objects.equals(vessel.leak(), syncedVessel.leak())
-			|| hole.isOverloaded() != wasOverloaded
+			|| hole.isOverloaded() != wasOverloaded || loose != wasLoose
 			|| nextFeeding != feeding || nextBand != band || (injector != null) != inRing;
 		feeding = nextFeeding;
 		band = nextBand;
@@ -169,10 +183,47 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 		effects(SoundEvents.BEACON_DEACTIVATE, 1.4f);
 	}
 
-	/** The containment couldn't hold the hole: it leaves the core and falls. */
+	/** Most mass the ring's field can keep in place once it is loose. */
+	public static float trapCapacity(float beamEnergy) {
+		return beamEnergy / TRAP_ENERGY_PER_MASS;
+	}
+
+	/** The beams gave way. While the ring's field is up, the hole stays where it is, loose. */
+	private void breakLoose(float energy) {
+		if (hole.getMass() > trapCapacity(energy)) {
+			breach();
+			return;
+		}
+		loose = true;
+		effects(SoundEvents.WARDEN_SONIC_BOOM, 0.5f);
+	}
+
+	private void tickLoose(float energy) {
+		if (hole.getMass() > trapCapacity(energy)) {
+			breach();
+			return;
+		}
+		if (hole.drift(vessel.airDensity()) == BlackHole.Event.EVAPORATED) {
+			loose = false;
+			hawkingFlash();
+			return;
+		}
+		if (level instanceof ServerLevel serverLevel) {
+			int swallowed = Gravity.swallowBlocks(serverLevel, Vec3.atCenterOf(worldPosition), Gravity.swallowRadius(hole.getMass()),
+				SWALLOW_SAMPLES, worldPosition);
+			hole.swallow(swallowed * BlackHole.MASS_PER_BLOCK);
+		}
+		if (hole.getMass() <= capacity) {
+			loose = false;
+			effects(SoundEvents.BEACON_POWER_SELECT, 0.6f);
+		}
+	}
+
+	/** Nothing holds the hole up any more: it leaves the core and falls. */
 	private void breach() {
 		float mass = hole.getMass();
 		hole.release();
+		loose = false;
 		if (level instanceof ServerLevel serverLevel)
 			FallingSingularity.spawn(serverLevel, Vec3.atCenterOf(worldPosition), mass);
 		effects(SoundEvents.WARDEN_SONIC_BOOM, 0.5f);
@@ -191,6 +242,8 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 	}
 
 	private void tickVisuals() {
+		if (hole.getMass() > 0)
+			Gravity.pull(level, Vec3.atCenterOf(worldPosition), hole.getMass(), this::canReach);
 		previousSpin = spin;
 		spin = (spin + 2 + 6 * Math.min(3, hole.getMass())) % 360;
 		previousField = field;
@@ -220,7 +273,7 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 	}
 
 	public boolean canSendTraveller() {
-		return hole.getMass() >= TRIP_MASS;
+		return !loose && hole.getMass() >= TRIP_MASS;
 	}
 
 	/** Takes a trip's worth of mass out of the hole. */
@@ -236,6 +289,10 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 
 	public float getCapacity() {
 		return capacity;
+	}
+
+	public boolean isLoose() {
+		return loose;
 	}
 
 	public Containment getContainment() {
@@ -294,6 +351,7 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 		tag.putBoolean("InRing", inRing);
 		tag.putString("Band", band.name());
 		tag.putFloat("Capacity", capacity);
+		tag.putBoolean("Loose", loose);
 		CompoundTag strengths = new CompoundTag();
 		CompoundTag distances = new CompoundTag();
 		for (Direction side : Direction.values()) {
@@ -322,6 +380,7 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 			band = Beam.Band.NONE;
 		}
 		capacity = tag.getFloat("Capacity");
+		loose = tag.getBoolean("Loose");
 		CompoundTag strengths = tag.getCompound("Containment");
 		CompoundTag distances = tag.getCompound("Distances");
 		Map<Direction, Float> loadedStrengths = new EnumMap<>(Direction.class);
@@ -429,7 +488,23 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 
 		if (!vessel.sealed() && mass >= BlackHole.BONDI_MASS)
 			TBLang.translate("gui.goggles.core.accreting").style(ChatFormatting.RED).forGoggles(tooltip, 1);
-		if (hole.isOverloaded())
+		if (loose) {
+			TBLang.translate("gui.goggles.core.loose", format(Gravity.swallowRadius(mass)))
+				.style(ChatFormatting.RED)
+				.forGoggles(tooltip, 1);
+			TBLang.translate("gui.goggles.core.loose.recapture", format(mass))
+				.style(ChatFormatting.GOLD)
+				.forGoggles(tooltip, 1);
+			TBLang.translate("gui.goggles.core.loose.drop")
+				.style(ChatFormatting.GRAY)
+				.forGoggles(tooltip, 1);
+			return;
+		}
+		if (mass > capacity && !hole.isOverloaded())
+			TBLang.translate("gui.goggles.core.strained", format(capacity * BlackHole.BREAKING_POINT))
+				.style(ChatFormatting.GOLD)
+				.forGoggles(tooltip, 1);
+		else if (hole.isOverloaded())
 			TBLang.translate("gui.goggles.core.overload").style(ChatFormatting.RED).forGoggles(tooltip, 1);
 		else if (!feeding)
 			TBLang.translate("gui.goggles.core.unfed", TBLang.formatTicks((long) BlackHole.lifetimeTicks(mass)))

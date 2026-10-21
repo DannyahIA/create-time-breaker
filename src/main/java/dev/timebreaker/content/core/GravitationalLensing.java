@@ -48,8 +48,9 @@ public final class GravitationalLensing {
 			SUBMITTED.add(new Candidate(worldCenter, schwarzschildRadius));
 	}
 
+	/** Whether the hole at this spot got the shader last frame. Loose holes shake, so near enough counts. */
 	public static boolean isLensed(Vec3 worldCenter) {
-		return lensedCenter != null && lensedCenter.distanceToSqr(worldCenter) < 1e-4 && enabled();
+		return lensedCenter != null && lensedCenter.distanceToSqr(worldCenter) < 0.25 && enabled();
 	}
 
 	public static boolean enabled() {

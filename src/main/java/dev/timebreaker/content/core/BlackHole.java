@@ -20,8 +20,11 @@ import dev.timebreaker.content.ring.Beam;
  *   <li>In open air it also swallows the air around it. Bondi accretion grows as ρM², against Hawking's 1/M²,
  *       so above {@link #BONDI_MASS} the air wins and the hole grows on its own until nothing can hold it.
  *       Only a vacuum vessel stops that.</li>
- *   <li>Containment caps the mass it can hold. If the containment weakens below the mass for too long,
- *       the hole breaks free.</li>
+ *   <li>Accretion can't outrun the Eddington limit: past it, the light of the gas heating up on its way in pushes
+ *       the rest of the gas back out. That limit grows only as M, so a big hole grows exponentially, its mass
+ *       multiplying by e every {@link #SALPETER_TICKS} (the Salpeter time), rather than running away.</li>
+ *   <li>Containment caps the mass it can hold. The beams still hold a hole up to {@link #BREAKING_POINT} times that;
+ *       past it for too long, the hole breaks free.</li>
  * </ul>
  */
 public class BlackHole {
@@ -33,13 +36,19 @@ public class BlackHole {
 	public static final float BONDI_MASS = 0.5f;
 	/** Bondi accretion per tick in open air is BONDI_RATE · M², set so it matches evaporation at {@link #BONDI_MASS}. */
 	public static final float BONDI_RATE = HAWKING_K / (BONDI_MASS * BONDI_MASS * BONDI_MASS * BONDI_MASS);
+	/** Time for Eddington-limited accretion to multiply a hole's mass by e: five minutes. */
+	public static final int SALPETER_TICKS = 20 * 60 * 5;
+	/** Mass of one block swallowed whole. */
+	public static final float MASS_PER_BLOCK = 0.0001f;
 	/** A Day Zero beam feeds one unit of mass in 30 seconds. */
 	public static final int FEED_TICKS = 20 * 30;
 	/** Seeds start this far above the critical mass so they grow instead of evaporating. */
 	public static final float SEED_FACTOR = 1.25f;
 	/** Below this the last of the hole radiates away at once. */
 	public static final float MIN_MASS = 0.01f;
-	/** How long the containment can stay below the hole's mass before the hole breaks free. */
+	/** How far past their capacity the containment beams still hold, straining. */
+	public static final float BREAKING_POINT = 1.1f;
+	/** How long the hole can stay past the breaking point before it breaks free. */
 	public static final int BREACH_TICKS = 40;
 	/** The temporal field reaches out to where clocks run this much slower than far away. */
 	public static final float FIELD_DILATION = 0.05f;
@@ -91,6 +100,7 @@ public class BlackHole {
 
 	private float mass;
 	private int overload;
+	private boolean strained;
 
 	public static float feedRate(float beamEnergy) {
 		return beamEnergy >= Beam.REWIND ? beamEnergy / (Beam.DAY_ZERO * FEED_TICKS) : 0;
@@ -100,9 +110,9 @@ public class BlackHole {
 		return mass <= 0 ? 0 : HAWKING_K / (mass * mass);
 	}
 
-	/** Bondi accretion, Ṁ ∝ ρM²: what the hole swallows of the gas around it. */
+	/** Bondi accretion, Ṁ ∝ ρM², capped by the Eddington limit, Ṁ ∝ M: what the hole swallows of the gas around it. */
 	public static float accretionRate(float mass, float airDensity) {
-		return BONDI_RATE * airDensity * mass * mass;
+		return Math.min(BONDI_RATE * airDensity * mass * mass, mass / SALPETER_TICKS);
 	}
 
 	/** Smallest mass the given feed can keep growing; anything lighter evaporates. */
@@ -160,7 +170,8 @@ public class BlackHole {
 			return Event.IGNITED;
 		}
 
-		overload = mass > capacity ? overload + 1 : 0;
+		strained = mass > capacity;
+		overload = mass > capacity * BREAKING_POINT ? overload + 1 : 0;
 		if (overload >= BREACH_TICKS)
 			return Event.BREACH;
 
@@ -175,6 +186,22 @@ public class BlackHole {
 		return Event.NONE;
 	}
 
+	/** Advances a hole that nothing holds: it feeds on whatever air there is and radiates, unchecked. */
+	public Event drift(float airDensity) {
+		strained = false;
+		overload = 0;
+		mass += accretionRate(mass, airDensity) - evaporationRate(mass);
+		if (mass < MIN_MASS) {
+			mass = 0;
+			return Event.EVAPORATED;
+		}
+		return Event.NONE;
+	}
+
+	public void swallow(float amount) {
+		mass += amount;
+	}
+
 	/** Takes mass out of the hole, as a trip through it does. Returns whether it was left too small to exist. */
 	public boolean spend(float amount) {
 		mass -= amount;
@@ -187,12 +214,19 @@ public class BlackHole {
 	public void release() {
 		mass = 0;
 		overload = 0;
+		strained = false;
 	}
 
 	public float getMass() {
 		return mass;
 	}
 
+	/** Heavier than the containment is rated for, but still held. */
+	public boolean isStrained() {
+		return strained;
+	}
+
+	/** Past the breaking point: about to break free. */
 	public boolean isOverloaded() {
 		return overload > 0;
 	}

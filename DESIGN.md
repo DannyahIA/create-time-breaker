@@ -54,19 +54,34 @@ O núcleo segura um mini buraco negro. As relações são as reais, em escala de
 - **Massa crítica** √(K/alimentação): só acima dela a alimentação vence a evaporação. O equilíbrio é instável, como na física real: o buraco precisa ser semeado acima da crítica (1,25×) para crescer, e se o feixe enfraquecer abaixo do que a massa precisa, ele encolhe cada vez mais rápido até evaporar num **clarão de Hawking**. No Dia Zero a crítica é 0,1; no começo do nível 1, ~0,22.
 - **Acender**: só com contenção funcionando e o feixe no nível 1 ou acima.
 - **Acreção de Bondi**: no ar livre o buraco engole o ar à taxa Ṁ ∝ ρM², contra a perda de Hawking ∝ 1/M². As duas se igualam em **0,5 de massa**: abaixo disso o buraco ainda evapora, acima o ar vence e ele cresce sozinho, sem o feixe, até passar da contenção e se soltar. No vácuo (ρ = 0) não há acreção.
+- **Limite de Eddington**: a acreção não passa de Ṁ ∝ M, porque a luz do gás esquentando na queda empurra o resto do gás para fora. A partir de 0,625 de massa é esse limite que vale, então o crescimento é exponencial e lento: a massa multiplica por e a cada **5 minutos** (o tempo de Salpeter).
 
 **Contenção** (código em `content/core/Containment.java`): só um buraco negro carregado (Reissner–Nordström) pode ser empurrado por um campo, e só fica parado onde as forças se equilibram.
 - **Emissor de Contenção**: bloco cinético com eixo atrás (como o Motor do Create), frente virada para o núcleo, a até 16 blocos, sem nada no meio. Dispara um **feixe de elétrons** no buraco, que repõe a carga que ele perde por produção de pares e empurra essa carga. 4 SU por RPM.
 - Os emissores funcionam em **pares opostos**; cada eixo segura o que o emissor mais lento do par aguenta. Um par a 128 RPM segura 1 de massa; três pares a 256, 6. Emissor sobrecarregado não segura nada.
 - **Espaço**: a órbita estável mais interna do buraco (3 rₛ) não pode alcançar o emissor mais próximo nem a parede do vaso; mais perto, as forças de maré arrancariam o bloco. A capacidade é o menor entre o que os emissores seguram e o que cabe no espaço.
 - O injetor só alimenta até a capacidade, então o buraco para de crescer nela. O ar engolido não tem como ser recusado.
-- **Rompimento**: se a capacidade ficar abaixo da massa por 2 s, ou se o núcleo for quebrado com um buraco dentro, ele se solta. Um buraco solto **cai**, como cairia de verdade: atravessa a matéria engolindo um poço até algo inquebrável (rocha-mãe) ou o fundo do mundo, puxando e engolindo o que estiver perto (ver Gravidade). Some num clarão de Hawking lá embaixo.
+- **Ponto de ruptura**: acima da capacidade o buraco fica **sob tensão**, mas os feixes ainda o seguram até 110% dela. Passou disso por 2 s, ele **se solta** (ver Rompimento). Um buraco cheio com o vaso vazando leva ~30 s para chegar lá: tempo para tapar o vazamento.
 
 **Viagem ao Dia Zero**: precisa de um buraco **estelar** (pelo menos 1 de massa, logo pelo menos um par de emissores a 128 RPM e um vaso, já que acima de 0,5 o ar o faria crescer sozinho) e o feixe no Dia Zero. A viagem tira 1 de massa.
 
 **Visual sem shader** (`BlackHoleRenderer`): esfera preta com o tamanho da sombra (2,598 rₛ, que é como um buraco de Schwarzschild aparece de qualquer distância), anel de fótons sempre virado para a câmera, disco de acreção de 3 rₛ a 5 rₛ com temperatura ∝ r^(−3/4) e órbitas ∝ r^(−3/2) (o interior gira mais rápido). O disco para antes da parede do vaso. O núcleo é uma gaiola aberta para o buraco aparecer lá dentro.
 
 Os óculos no núcleo mostram o vaso (selado, vazando e onde, ou ausente), a contenção (capacidade, cada par e se o espaço limita), o tier, a massa e a capacidade, rₛ e sombra, o raio do campo temporal, aviso de que o buraco está engolindo o ar, aviso de contenção fraca, quanto tempo ele dura sem alimentação e se já dá para viajar.
+
+### Rompimento que cresce devagar (implementado)
+
+Quando os feixes cedem, o buraco **se solta**, mas não cai: ele é carregado, e o campo magnético do anel o prende no lugar, como uma partícula numa armadilha de Penning. Solto:
+- **cresce sozinho** com o ar que houver (Bondi, limitado por Eddington: ×e a cada 5 min), sem o feixe para alimentá-lo nem regulá-lo;
+- **engole o que está em volta aos poucos**: a cada tick, 6 blocos ao acaso dentro da sombra + 0,5 bloco somem, então a destruição se espalha como uma mancha, como a escuridão do Dimensional Doors. Cada bloco soma 0,0001 de massa. Inquebráveis e a própria gaiola do núcleo ficam;
+- **puxa** tudo em volta (ver Gravidade); com o vaso quebrado, ninguém está protegido;
+- treme no centro da armadilha, os feixes de carga não o alcançam mais e os aros ficam laranja.
+
+Como acaba:
+- **Recaptura**: assim que a contenção volta a segurar a massa dele (mais RPM nos emissores, vaso refeito e maior), ele volta ao normal. Como ele cresce, quanto antes melhor; com mais de 6 de massa nenhuma contenção segura.
+- **Derrubar**: o campo do anel segura até 1 de massa por 1000 de energia do feixe. Se o feixe parar (corte da redstone, injetor removido) ou o buraco passar desse limite, ele **cai**: atravessa a matéria engolindo um poço até algo inquebrável (rocha-mãe) ou o fundo do mundo, puxando e engolindo o que estiver perto, e some num clarão de Hawking lá embaixo. Parar o feixe cedo é a válvula de emergência: o poço sai mais estreito.
+- Quebrar o núcleo com um buraco dentro também o derruba.
+- Viagens ficam bloqueadas enquanto ele estiver solto.
 
 ### Vaso, aros e tiers (implementado)
 
@@ -94,7 +109,7 @@ Os óculos no núcleo mostram o vaso (selado, vazando e onde, ou ausente), a con
 
 **Três aros = campo temporal**: marcam a esfera onde os relógios andam 5% mais devagar que longe do buraco. Da dilatação gravitacional 1 − √(1 − rₛ/r) = ε sai r = rₛ / (2ε − ε²) ≈ 10,26 rₛ, quatro vezes a sombra. Cada aro gira em torno de um eixo próprio, como uma esfera armilar, e juntos varrem a esfera que a viagem vai levar junto (etapa 3). O raio abre suavemente quando o buraco cresce. Os feixes de carga dos emissores aparecem como raios azuis até o buraco.
 
-**Gravidade** (`Gravity.java`): aceleração de Newton a = GM/r², que com rₛ = 2GM/c² vira a = (c²/2)·rₛ/r²; em jogo, 1·rₛ/r² blocos/tick², com teto de 0,2 e alcance até onde cai para 0,004 (≈16·√rₛ blocos). Dentro de 2 rₛ, a órbita marginalmente ligada, quem cai do repouso não tem mais como escapar: criaturas são despedaçadas pelas marés na hora, itens e projéteis somem, e jogadores entram na **espaguetificação**. Vale para o núcleo (respeitando o vaso) e para o buraco solto.
+**Gravidade** (`Gravity.java`): aceleração de Newton a = GM/r², que com rₛ = 2GM/c² vira a = (c²/2)·rₛ/r²; em jogo, 1·rₛ/r² blocos/tick², com teto de 0,2 e alcance até onde cai para 0,004 (≈16·√rₛ blocos). Dentro de 2 rₛ, a órbita marginalmente ligada, quem cai do repouso não tem mais como escapar: criaturas são despedaçadas pelas marés na hora, itens e projéteis somem, e jogadores entram na **espaguetificação**. Vale para o núcleo (respeitando o vaso), para o buraco solto e para o que cai. Jogadores se movem no próprio cliente, então a atração sobre o jogador é aplicada lá; o servidor puxa o resto e decide quem foi capturado. Jogadores no criativo e espectadores não são puxados.
 
 **Espaguetificação**: efeito de 5 s que prende o jogador (velocidade, pulo e gravidade zerados, sem cura por leite) e mostra a queda; no fim, dano `timebreaker:spaghettification`, que ignora armadura, efeitos e totem. Mensagem de morte própria.
 
@@ -121,7 +136,7 @@ Shader de pós-processamento (`assets/timebreaker/shaders/program/lensing.fsh`) 
 - Com um shaderpack do Iris/Oculus ativo, ou com `gravitationalLensing = false` na configuração de cliente, volta o visual da etapa 1.
 - Limitações de lente em tela: só desvia o que já está renderizado na tela, então perto das bordas a imagem desviada estica.
 
-Próximas etapas: o rompimento que cresce devagar (acreção de Bondi engolindo o mundo em volta, como a escuridão do Dimensional Doors), o pacote de Ponder, a máquina do tempo de Morris–Thorne–Yurtsever (Δt = ∫(1 − 1/γ) dt), a esfera dos aros como área de efeito com as animações de fora e de dentro, e depois levar a área, a Âncora e os controles.
+Próximas etapas: o pacote de Ponder, a máquina do tempo de Morris–Thorne–Yurtsever (Δt = ∫(1 − 1/γ) dt), a esfera dos aros como área de efeito com as animações de fora e de dentro, e depois levar a área, a Âncora e os controles.
 
 ### Feixe (implementado)
 
@@ -251,7 +266,7 @@ Endgame. A máquina vai junto com o jogador, então não existe contador nem ris
 - [x] Etapa 1: física do buraco negro (massa, Hawking, contenção, rompimento) e visual sem shader (com GameTests)
 - [x] Etapa 2: shader de lente gravitacional (matemática com GameTests)
 - [x] Vaso, aros e tiers: buraco negro maior, tiers, vaso de vácuo de vidro de contenção, feixes de carga, três aros, atração e queda no buraco (com GameTests)
-- [ ] Rompimento que cresce devagar por acreção de Bondi
+- [x] Rompimento que cresce devagar: limite de Eddington, ponto de ruptura, buraco solto preso pelo campo do anel, recaptura e queda (com GameTests)
 - [ ] Pacote de Ponder: versão simples, Nível 1, Nível 2, anel redondo de 56, contenção e vaso, tiers
 - [ ] Etapa 3: máquina do tempo de Morris–Thorne–Yurtsever, área dos aros, animações
 - [ ] Etapa 4: levar a área, Âncora e controles
