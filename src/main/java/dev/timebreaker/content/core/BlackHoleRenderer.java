@@ -9,6 +9,7 @@ import dev.timebreaker.content.ring.BeamGeometry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -25,6 +26,11 @@ import net.minecraft.world.phys.Vec3;
 public final class BlackHoleRenderer {
 	private static final Vec3 UP = new Vec3(0, 1, 0);
 	private static final double DISC_TILT = Math.toRadians(20);
+	/** The disc's axis: it lies in the plane through the hole perpendicular to this. */
+	public static final Vec3 DISC_AXIS = new Vec3(-Math.sin(DISC_TILT), Math.cos(DISC_TILT), 0);
+	/** Widest the traced disc gets, in Schwarzschild radii, and narrowest, so a tight vessel still shows one. */
+	private static final float TRACED_DISC_MAX = 8;
+	private static final float TRACED_DISC_MIN = 4;
 	private static final float DISC_OUTER_FACTOR = 5;
 
 	private BlackHoleRenderer() {}
@@ -50,18 +56,19 @@ public final class BlackHoleRenderer {
 		if (radius <= 0)
 			return;
 		Matrix4f pose = poseStack.last().pose();
-		if (inWorld)
-			GravitationalLensing.submit(worldCenter, radius);
-		// With the lensing shader on this hole, the shadow and the photon ring come out of the shader's geodesics.
-		boolean lensed = inWorld && GravitationalLensing.isLensed(worldCenter);
+		if (inWorld) {
+			float tracedDisc = Mth.clamp(discLimit / radius, TRACED_DISC_MIN, TRACED_DISC_MAX);
+			GravitationalLensing.submit(worldCenter, radius, tracedDisc, BlackHole.discHeat(mass));
+		}
+		// With the lensing shader on this hole, the shader traces the shadow, the photon ring and the disc itself.
+		if (inWorld && GravitationalLensing.isLensed(worldCenter))
+			return;
 
-		if (!lensed)
-			shadow(buffers.getBuffer(RenderType.debugQuads()), pose, center, radius * BlackHole.SHADOW_FACTOR);
-
+		shadow(buffers.getBuffer(RenderType.debugQuads()), pose, center, radius * BlackHole.SHADOW_FACTOR);
 		VertexConsumer glow = buffers.getBuffer(RenderType.lightning());
 		disc(glow, pose, center, radius, Math.min(radius * DISC_OUTER_FACTOR, discLimit), BlackHole.discHeat(mass),
 			(float) Math.toRadians(spinDegrees));
-		if (inWorld && !lensed)
+		if (inWorld)
 			photonRing(glow, pose, center, worldCenter, radius);
 	}
 
@@ -107,6 +114,7 @@ public final class BlackHoleRenderer {
 
 	private static void disc(VertexConsumer buffer, Matrix4f pose, Vec3 center, float radius, float outer, float heat,
 							 float spin) {
+		// Across and depth span the plane perpendicular to DISC_AXIS.
 		Vec3 across = new Vec3(Math.cos(DISC_TILT), Math.sin(DISC_TILT), 0);
 		Vec3 depth = new Vec3(0, 0, 1);
 		float inner = radius * BlackHole.ISCO_FACTOR;

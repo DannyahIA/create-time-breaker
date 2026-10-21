@@ -174,20 +174,57 @@ Hoje o buraco que cai some num clarão ao bater na rocha-mãe. Isso é um **atal
 - no fim, tudo apaga.
 Sem o shader (shaderpack ou configuração), a tela azula e escurece.
 
-### Etapa 2: lente gravitacional (implementada)
+### Etapa 2: lente gravitacional (implementada, refeita como traçador de geodésicas)
 
-Shader de pós-processamento (`assets/timebreaker/shaders/program/lensing.fsh`) aplicado depois do mundo e antes da mão:
+Shader de pós-processamento (`assets/timebreaker/shaders/program/lensing.fsh`) aplicado depois do mundo e antes da mão. Na primeira versão ele só deslocava a imagem; agora faz o que as simulações fazem (Luminet 1979, o DNGR do *Interestelar*): segue o fóton de cada pixel de volta pela geodésica.
 
-- Para cada pixel, calcula o parâmetro de impacto x = b / rₛ a partir da distância ao centro do buraco na tela.
-- **Dentro de 12 rₛ** integra a geodésica nula exata (equação de Binet, u'' = −u + 1,5u², RK4); **fora**, usa a série de deflexão fraca de quarta ordem (Keeton & Petters 2005): 2/x + 15π/(16x²) + 16/(3x³) + 3465π/(1024x⁴).
-- **Equação da lente** para fundo distante: o pixel em θ mostra o que está em θ − α(b); se der negativo, vem do lado oposto (anel de Einstein).
-- **Sombra**: x < 3√3/2 ≈ 2,598 fica preto.
-- Só distorce o que está **atrás** do buraco (compara com o buffer de profundidade); o que está na frente, como a metade da frente do disco, passa intacto. A metade de trás do disco é desviada por cima e por baixo da sombra.
-- Some suavemente até 80 rₛ.
-- A mesma conta existe em Java (`LensingMath`) e os GameTests a conferem: concorda com a série de campo fraco longe do buraco, cresce até o anel de fótons, e as duas formas batem onde o shader troca de uma para a outra.
-- Só o buraco de maior tamanho aparente na tela recebe a lente; os outros ficam com o visual geométrico.
-- Com um shaderpack do Iris/Oculus ativo, ou com `gravitationalLensing = false` na configuração de cliente, volta o visual da etapa 1.
-- Limitações de lente em tela: só desvia o que já está renderizado na tela, então perto das bordas a imagem desviada estica.
+- **Raio do pixel**: reconstruído no mundo a partir do buffer de profundidade e da inversa da projeção. Nada depende de onde o buraco está na tela.
+- **Traçado** (pixels a menos de ~14 rₛ do buraco): a órbita do fóton fica no plano do raio e do buraco, onde a equação de Binet, U'' = −U + 1,5U² com U = rₛ/r, é integrada por RK4 sobre o ângulo da órbita. A cada passo:
+  - passou do horizonte: preto (a **sombra** sai sozinha, com 2,598 rₛ);
+  - cruzou o plano do disco entre 3 rₛ e a borda: soma a luz do disco e segue (o disco é semitransparente);
+  - percorreu a distância da cena (pelo buffer de profundidade): achou o mundo, que aparece com o desvio que a luz dele acumulou;
+  - saiu para longe: a luz vem da direção de saída, tirada da imagem, ou da cor do céu e da neblina quando essa direção está fora da tela;
+  - fóton que fica girando na esfera de fótons nunca sai: preto.
+- **Disco de acreção procedural**, desenhado pelo próprio traçador:
+  - temperatura de Shakura–Sunyaev, T ∝ r^(−3/4)(1 − √(r_in/r))^(1/4), com pico em 49/36 r_in;
+  - órbita kepleriana a √(rₛ/2(r − rₛ)) da velocidade da luz; **Doppler relativístico**, com o lado que vem na sua direção azulado e mais brilhante (∝ g³) e o que se afasta avermelhado;
+  - **desvio gravitacional para o vermelho**, √(1 − rₛ/r);
+  - faixas de turbulência cisalhadas pelas órbitas, mais rápidas por dentro;
+  - discos de buracos maiores são mais frios (T ∝ M^(−1/4));
+  - borda externa entre 4 e 8 rₛ, conforme o espaço no vaso.
+  O anel de fótons e a imagem do disco arqueando por cima e por baixo da sombra aparecem sozinhos.
+- **Fora da região traçada** o desvio é aplicado direto, com a **lente estendida**: o desvio de campo fraco integrado ao longo do caminho real, cada trecho pesado pela distância até a fonte:
+  w = [√(b² + s²) − (b² − a·s)/√(b² + a²)] / 2(a + s),
+  com a = distância até o ponto de maior aproximação e s = o que falta dali até a fonte. Com olho e fonte longe, vira a lente fina D_ls/D_s. Para o que está na frente do buraco, cai a zero. E continua suave com o olho ao lado do buraco: era aí que as duas versões anteriores mostravam a **costura**, porque cortavam o efeito onde o ponto de maior aproximação passava pelo olho.
+- A deflexão total em campo fraco usa a série de quarta ordem (Keeton & Petters 2005): 2/x + 15π/(16x²) + 16/(3x³) + 3465π/(1024x⁴).
+- `LensingMath` espelha a conta em Java, e os GameTests a conferem:
+  - concorda com a série de campo fraco longe do buraco e cresce até o anel de fótons;
+  - as duas formas batem na troca;
+  - o peso do caminho vira a lente fina longe do buraco, some na frente dele e não salta quando o ponto de maior aproximação passa pelo olho.
+- Só o buraco de maior tamanho aparente recebe o traçado; os outros ficam com o visual geométrico (esfera, disco e anel).
+- Com um shaderpack do Iris/Oculus ativo, ou com `gravitationalLensing = false` na configuração de cliente, volta o visual geométrico.
+- Limitação: a luz só pode vir do que já está na tela; fora dela entra a cor do céu.
+- A queda no buraco continua com a versão estilizada em tela, com o buraco à frente.
+- **Aros**: feixes de energia dobrados em anel, desenhados como o feixe do sinalizador: núcleo com a textura do feixe correndo ao longo do anel, dentro de uma luva translúcida, ambos na cor do feixe e com luz própria (`FieldHoops`).
+
+### Expansão do campo (proposta)
+
+O raio dos aros é onde os relógios andam ε mais devagar: R = rₛ / (2ε − ε²) ≈ rₛ/2ε. Hoje ε é fixo em 5%, e o campo fica em ~10 rₛ (no máximo ~31 blocos). Para crescer o campo sem crescer o buraco, a alavanca física é **medir dilatações menores**: com um relógio melhor, a máquina "segura" o espaço-tempo até mais longe. Relógios ópticos reais detectam dilatação gravitacional de 10⁻¹⁸, a de levantar o relógio 1 cm do chão.
+
+**Regulador de Campo**: um bloco embutido na parede do vaso, como os emissores, com um relógio de referência. O campo vai até onde a dilatação iguala a precisão do relógio. Cada relógio pede um tier mínimo de buraco, porque abaixo dele o sinal do campo àquela distância some no ruído do relógio.
+
+| Relógio | ε | Raio | Raio máximo (6 de massa) | Pede |
+|---|---|---|---|---|
+| Interno (sem regulador) | 5% | 10 rₛ | 31 | — |
+| Cronômetro de latão | 1% | 50 rₛ | 150 | Tier II |
+| Oscilador de quartzo rosa | 0,25% | 200 rₛ | 600 | Tier III |
+| Relógio atômico de césio | 0,05% | 1000 rₛ | 3000 | Tier IV |
+| Relógio óptico de rede | 0,01% | 5000 rₛ | 15000 | Tier V |
+
+Custos e limites:
+- Força rotacional para manter o regulador sincronizado, crescendo com o raio.
+- **Gravação**: hoje é a esfera inteira a cada snapshot, o que só vai até ~39 blocos de raio. Para campos grandes, a gravação passa a guardar só as seções de chunk que mudaram, e em disco.
+- **Opção de servidor** com o raio máximo, porque mover áreas desse tamanho (etapa 4) custa caro.
 
 Próximas etapas: levar a área ao Dia Zero, a Âncora e os controles (etapa 4).
 
@@ -323,6 +360,8 @@ Endgame. A máquina vai junto com o jogador, então não existe contador nem ris
 - [x] Pacote de Ponder: montagem simples, Nível 1 (anel de 17 rebobinando uma árvore), Nível 2 (anel redondo de 56 com dipolos nas curvas e quadrupolos a cada 6 a 8 peças), contenção e vaso, tiers e rompimento. Esquemáticos gerados por `tools/ponder/schematics.py`; textos em inglês extraídos das cenas e em português mantidos por `tools/ponder/lang.py`
 - [ ] Singularidade descontrolada: buraco que para acima da massa de Bondi não some mais e come uma esfera crescente (opção de servidor); contenção por fome, canhão de massa ou Extrator de Penrose
 - [x] Etapa 3: máquina do tempo de Morris–Thorne–Yurtsever, área dos aros, animações (com GameTests)
+- [x] Revisão visual: traçador de geodésicas com disco procedural (Doppler e desvio gravitacional), lente estendida sem costura, aros como feixes de energia
+- [ ] Regulador de Campo: expansão dos aros por relógios de precisão, ligada aos tiers (proposta acima)
 - [ ] Etapa 4: levar a área, Âncora e controles
 - [ ] Armadura Sintonizada: viagem pessoal de ida e volta ao Dia Zero; sem ela, o jogador fica preso lá (substitui o cordão de 5 minutos)
 - [ ] Medidor do anel: bloco no estilo do stressômetro do Create, que observa a tubulação e mede o raio do acelerador e do feixe

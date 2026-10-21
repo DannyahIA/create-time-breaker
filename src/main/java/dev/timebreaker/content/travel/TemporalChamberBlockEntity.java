@@ -266,6 +266,7 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 	}
 
 	private void tickVisuals() {
+		ActiveCores.track(this);
 		if (hole.getMass() > 0)
 			Gravity.pull(level, Vec3.atCenterOf(worldPosition), hole.getMass(), this::canReach);
 		previousSpin = spin;

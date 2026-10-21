@@ -16,13 +16,16 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
 /**
  * The black hole held in the core, the emitters' charge beams that hold it, and the three hoops of the temporal
- * field. The hoops mark where clocks run 5% slow ({@link BlackHole#fieldRadius}), about ten Schwarzschild radii out,
+ * field, beams of energy bent into rings ({@link FieldHoops}). The hoops mark where clocks run 5% slow ({@link BlackHole#fieldRadius}), about ten Schwarzschild radii out,
  * so they open up far faster than the hole itself grows. Each turns about its own axis like the rings of an
  * armillary sphere, and together they sweep out the sphere that a trip will take along.
  *
@@ -43,15 +46,51 @@ public class TemporalChamberRenderer implements BlockEntityRenderer<TemporalCham
 
 	public TemporalChamberRenderer(BlockEntityRendererProvider.Context context) {}
 
+	/** Only for worlds other than the one being played, like Ponder's; in the world, {@link #onRenderLevelStage} draws. */
 	@Override
 	public void render(TemporalChamberBlockEntity core, float partialTicks, PoseStack poseStack, MultiBufferSource buffers,
 					   int light, int overlay) {
+		if (core.getLevel() != Minecraft.getInstance().level)
+			draw(core, partialTicks, poseStack, buffers, false);
+	}
+
+	/**
+	 * Draws every core holding a hole that could be on screen, judged by its whole temporal field, so turning away from
+	 * the core block doesn't take the hoops, the lensing or a jump's effects with it.
+	 */
+	public static void onRenderLevelStage(RenderLevelStageEvent event) {
+		if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS)
+			return;
+		Minecraft minecraft = Minecraft.getInstance();
+		Vec3 camera = event.getCamera().getPosition();
+		float partialTicks = event.getPartialTick().getGameTimeDeltaPartialTick(false);
+		MultiBufferSource.BufferSource buffers = minecraft.renderBuffers().bufferSource();
+		PoseStack poseStack = event.getPoseStack();
+		for (TemporalChamberBlockEntity core : ActiveCores.all()) {
+			if (core.getLevel() != minecraft.level)
+				continue;
+			float reach = Math.max(BlackHoleRenderer.discOuterRadius(core.getMass()), core.getFieldRadius(partialTicks))
+				+ core.getTimeMachine().getRadius() + 2;
+			BlockPos pos = core.getBlockPos();
+			// A hole off screen still bends light onto it, and a jump's view from inside needs reporting either way.
+			boolean jumping = core.getTimeMachine().getPhase() != TimeMachine.Phase.NONE;
+			if (!jumping && !event.getFrustum().isVisible(new AABB(pos).inflate(reach * 4)))
+				continue;
+			poseStack.pushPose();
+			poseStack.translate(pos.getX() - camera.x, pos.getY() - camera.y, pos.getZ() - camera.z);
+			draw(core, partialTicks, poseStack, buffers, true);
+			poseStack.popPose();
+		}
+		buffers.endBatch();
+	}
+
+	private static void draw(TemporalChamberBlockEntity core, float partialTicks, PoseStack poseStack, MultiBufferSource buffers,
+							 boolean inWorld) {
 		float mass = core.getMass();
 		if (mass <= 0)
 			return;
 
 		float spin = core.getSpin(partialTicks);
-		boolean inWorld = core.getLevel() == Minecraft.getInstance().level;
 		Vec3 worldCenter = Vec3.atCenterOf(core.getBlockPos());
 		Vec3 shake = core.isLoose() ? shake(spin, BlackHole.schwarzschildRadius(mass)) : Vec3.ZERO;
 		BlackHoleRenderer.render(poseStack, buffers, CENTER.add(shake), worldCenter.add(shake), mass, spin, core.getDiscLimit(), inWorld);
@@ -67,9 +106,9 @@ public class TemporalChamberRenderer implements BlockEntityRenderer<TemporalCham
 			chargeBeams(buffer, pose, core.getContainment(), spin);
 
 		float radius = core.getFieldRadius(partialTicks);
-		float thickness = 0.03f + radius * 0.004f;
 		float[] color = ParticleInjectorRenderer.bandColor(core.isLoose() ? Beam.Band.UNSTABLE : core.getBand());
 		double angle = Math.toRadians(spin);
+		float flow = (core.getLevel().getGameTime() % 24000 + partialTicks) * 0.05f;
 		for (int i = 0; i < HOOP_AXES.length; i++) {
 			Vec3 axis = HOOP_AXES[i];
 			Vec3 u = axis.cross(Math.abs(axis.y) > 0.9 ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0)).normalize();
@@ -77,7 +116,7 @@ public class TemporalChamberRenderer implements BlockEntityRenderer<TemporalCham
 			double turn = angle * HOOP_SPEEDS[i];
 			Vec3 swing = u.scale(Math.cos(turn)).add(v.scale(Math.sin(turn)));
 			// Slightly different radii so the hoops never fight where they cross.
-			BeamGeometry.hoop(buffer, pose, CENTER, swing, axis, radius * (1 - 0.015f * i), thickness, color, 0.7f);
+			FieldHoops.render(poseStack, buffers, CENTER, swing, axis, radius * (1 - 0.015f * i), color, flow * HOOP_SPEEDS[i]);
 		}
 	}
 
@@ -119,13 +158,4 @@ public class TemporalChamberRenderer implements BlockEntityRenderer<TemporalCham
 		}
 	}
 
-	@Override
-	public boolean shouldRenderOffScreen(TemporalChamberBlockEntity core) {
-		return true;
-	}
-
-	@Override
-	public int getViewDistance() {
-		return 256;
-	}
 }

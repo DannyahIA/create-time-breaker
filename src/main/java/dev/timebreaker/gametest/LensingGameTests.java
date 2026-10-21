@@ -46,4 +46,20 @@ public class LensingGameTests {
 			"The shader switches methods at 12 r_s; the two should agree there (" + below + " vs " + above + ")");
 		helper.succeed();
 	}
+
+	@GameTest(template = EMPTY)
+	public static void lensingGrowsSmoothlyAlongThePath(GameTestHelper helper) {
+		double b = 10;
+		helper.assertTrue(LensingMath.pathWeight(1000, 900, b) < 0.01, "Things well in front of the hole are barely bent");
+		helper.assertTrue(LensingMath.pathWeight(1000, 1e7, b) > 0.99, "The far sky behind it gets the whole bend");
+		double thinLens = LensingMath.pathWeight(1000, 2000, b);
+		helper.assertTrue(Math.abs(thinLens - 0.5) < 0.01, "Far from the hole it is the thin lens, D_ls / D_s = 1/2, got " + thinLens);
+
+		// The seam: an eye beside the hole, rays passing closest just ahead of it and just behind it.
+		double ahead = LensingMath.pathWeight(0.001, 5000, b);
+		double behind = LensingMath.pathWeight(-0.001, 5000, b);
+		helper.assertTrue(Math.abs(ahead - behind) < 1e-3, "No jump where the closest approach passes the eye: " + ahead + " vs " + behind);
+		helper.assertTrue(Math.abs(ahead - 0.5) < 0.01, "Light passing closest at the eye has picked up half the bend, got " + ahead);
+		helper.succeed();
+	}
 }

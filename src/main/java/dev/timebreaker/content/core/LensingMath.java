@@ -48,6 +48,21 @@ public final class LensingMath {
 	 * 4(M/b) + 15π/4 (M/b)² + 128/3 (M/b)³ + 3465π/64 (M/b)⁴, with M/b = 1/(2x).
 	 * The first term is Einstein's 4GM/(c²b) = 2 r_s/b.
 	 */
+	/**
+	 * How much of a bend the eye sees for light from something `far` along a ray that passes the hole closest `along`
+	 * from the eye, at distance b. It is the weak-field bend integrated along the real path, each bit weighted by its
+	 * distance from the source:
+	 * <pre>  w = [√(b² + s²) − (b² − a·s) / √(b² + a²)] / 2(a + s),   a = along, s = far − along</pre>
+	 * With eye and source far away it tends to the thin-lens D_ls / D_s; for things in front of the hole it falls to
+	 * nothing; and it stays smooth for an eye right beside the hole, whose rays pass closest behind it.
+	 */
+	public static double pathWeight(double along, double far, double b) {
+		double beyond = far - along;
+		double nearEnd = Math.sqrt(b * b + along * along);
+		double farEnd = Math.sqrt(b * b + beyond * beyond);
+		return Math.max(0, Math.min(1, (farEnd - (b * b - along * beyond) / nearEnd) / (2 * Math.max(far, 1e-4))));
+	}
+
 	public static double weakField(double x) {
 		double k = 1 / x;
 		return 2 * k + 15 * Math.PI / 16 * k * k + 16.0 / 3 * k * k * k + 3465 * Math.PI / 1024 * k * k * k * k;

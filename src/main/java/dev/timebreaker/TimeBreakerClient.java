@@ -3,6 +3,7 @@ package dev.timebreaker;
 import dev.timebreaker.content.core.GravitationalLensing;
 import dev.timebreaker.content.core.PlungeView;
 import dev.timebreaker.content.travel.JumpView;
+import dev.timebreaker.content.travel.TemporalChamberRenderer;
 import dev.timebreaker.ponder.TBPonderPlugin;
 import net.createmod.ponder.foundation.PonderIndex;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
@@ -25,6 +26,7 @@ public class TimeBreakerClient {
 		modEventBus.addListener(TimeBreakerClient::clientInit);
 		modEventBus.addListener(TimeBreakerClient::registerReloadListeners);
 		modEventBus.addListener(TimeBreakerClient::registerGuiLayers);
+		NeoForge.EVENT_BUS.addListener(TemporalChamberRenderer::onRenderLevelStage);
 		NeoForge.EVENT_BUS.addListener(GravitationalLensing::onRenderLevelStage);
 		NeoForge.EVENT_BUS.addListener(PlungeView::onComputeCameraAngles);
 		NeoForge.EVENT_BUS.addListener(PlungeView::onComputeFov);
