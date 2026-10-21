@@ -36,19 +36,24 @@ public final class BlackHoleRenderer {
 	 */
 	public static void render(PoseStack poseStack, MultiBufferSource buffers, Vec3 center, Vec3 worldCenter, float mass,
 							  float spinDegrees) {
-		render(poseStack, buffers, center, worldCenter, mass, spinDegrees, Float.POSITIVE_INFINITY);
+		render(poseStack, buffers, center, worldCenter, mass, spinDegrees, Float.POSITIVE_INFINITY, true);
 	}
 
-	/** @param discLimit how far out the disc may reach, to keep it inside a vessel */
+	/**
+	 * @param discLimit how far out the disc may reach, to keep it inside a vessel
+	 * @param inWorld   false for a hole outside the world being played, like one in a Ponder scene: it gets no lensing
+	 *                  and no camera-facing photon ring, since both work in the player's view of the world
+	 */
 	public static void render(PoseStack poseStack, MultiBufferSource buffers, Vec3 center, Vec3 worldCenter, float mass,
-							  float spinDegrees, float discLimit) {
+							  float spinDegrees, float discLimit, boolean inWorld) {
 		float radius = BlackHole.schwarzschildRadius(mass);
 		if (radius <= 0)
 			return;
 		Matrix4f pose = poseStack.last().pose();
-		GravitationalLensing.submit(worldCenter, radius);
+		if (inWorld)
+			GravitationalLensing.submit(worldCenter, radius);
 		// With the lensing shader on this hole, the shadow and the photon ring come out of the shader's geodesics.
-		boolean lensed = GravitationalLensing.isLensed(worldCenter);
+		boolean lensed = inWorld && GravitationalLensing.isLensed(worldCenter);
 
 		if (!lensed)
 			shadow(buffers.getBuffer(RenderType.debugQuads()), pose, center, radius * BlackHole.SHADOW_FACTOR);
@@ -56,7 +61,7 @@ public final class BlackHoleRenderer {
 		VertexConsumer glow = buffers.getBuffer(RenderType.lightning());
 		disc(glow, pose, center, radius, Math.min(radius * DISC_OUTER_FACTOR, discLimit), BlackHole.discHeat(mass),
 			(float) Math.toRadians(spinDegrees));
-		if (!lensed)
+		if (inWorld && !lensed)
 			photonRing(glow, pose, center, worldCenter, radius);
 	}
 

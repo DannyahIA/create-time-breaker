@@ -11,6 +11,7 @@ import dev.timebreaker.content.core.Containment;
 import dev.timebreaker.content.ring.Beam;
 import dev.timebreaker.content.ring.BeamGeometry;
 import dev.timebreaker.content.ring.ParticleInjectorRenderer;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
@@ -48,7 +49,7 @@ public class TemporalChamberRenderer implements BlockEntityRenderer<TemporalCham
 		float spin = core.getSpin(partialTicks);
 		Vec3 shake = core.isLoose() ? shake(spin, BlackHole.schwarzschildRadius(mass)) : Vec3.ZERO;
 		BlackHoleRenderer.render(poseStack, buffers, CENTER.add(shake), Vec3.atCenterOf(core.getBlockPos()).add(shake), mass, spin,
-			core.getDiscLimit());
+			core.getDiscLimit(), core.getLevel() == Minecraft.getInstance().level);
 		if (core.getCapacity() <= 0 && !core.isLoose())
 			return;
 

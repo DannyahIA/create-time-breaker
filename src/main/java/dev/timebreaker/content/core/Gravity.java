@@ -65,8 +65,9 @@ public final class Gravity {
 		float radius = BlackHole.schwarzschildRadius(mass);
 		double range = range(radius);
 		if (level.isClientSide) {
+			// Only holes in the player's own world: a Ponder scene's hole mustn't reach out of the screen.
 			for (Player player : level.players())
-				if (player.isLocalPlayer() && feelsPull(player) && reachable.test(player))
+				if (player.isLocalPlayer() && player.level() == level && feelsPull(player) && reachable.test(player))
 					accelerate(player, center, radius, range);
 			return;
 		}

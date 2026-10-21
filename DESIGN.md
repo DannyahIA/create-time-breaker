@@ -83,6 +83,33 @@ Como acaba:
 - Quebrar o núcleo com um buraco dentro também o derruba.
 - Viagens ficam bloqueadas enquanto ele estiver solto.
 
+### Singularidade descontrolada (esboço)
+
+**Quando um buraco não para mais de crescer.** Ele cresce sozinho sempre que a acreção vence a radiação Hawking, ou seja, acima da massa de Bondi do meio em volta: M_B = (K / (B·ρ))^(1/4).
+- No **ar**: 0,5 de massa (o número que o jogo já usa).
+- Na **rocha**, ~2000 vezes mais densa: 0,5 / 2000^(1/4) ≈ **0,075**. Na prática, qualquer buraco que pare dentro da terra.
+- Acima disso, com matéria em volta, ele nunca mais para: o limite de Eddington só deixa o crescimento lento (×e a cada 5 min), não o detém.
+
+Hoje o buraco que cai some num clarão ao bater na rocha-mãe. Isso é um **atalho de jogo, não física**: um buraco acima da massa de Bondi pararia ali e continuaria comendo.
+
+**Como seria em jogo:** ao parar na rocha-mãe (ou em qualquer lugar), um buraco abaixo de 0,5 evapora devagar, como faria de verdade (dura no máximo ~2 min). Acima disso, vira uma **singularidade descontrolada** e come uma esfera cada vez maior:
+
+| Tempo depois de parar | Massa (partindo de 2) | Raio comido |
+|---|---|---|
+| 5 min | 5,4 | ~8 blocos |
+| 15 min | 40 | ~53 blocos |
+| 30 min | 800 | ~1000 blocos |
+
+- O escalonamento é exponencial: se ninguém fizer nada, ela come o mundo. Fica atrás de uma opção de servidor (ligada / desligada / raio máximo).
+- Para comparação, na física real o mesmo buraco dentro da Terra levaria mais que a idade do universo para comê-la (Giddings & Mangano, 2008), porque o tempo de Salpeter real é de ~45 milhões de anos; o jogo comprime isso em 5 minutos.
+
+**Como conter depois** (ideias, todas com base física):
+1. **Matar de fome**: um vaso de vácuo em volta corta a acreção. Ela para de crescer, mas só evapora em M³/3K (60 h para uma de 6), então isso só ganha tempo.
+2. **Lançar para o espaço**: ela é carregada, então um campo elétrico a empurra. Uma coluna de emissores em volta dela funciona como **canhão de massa**, acelerando-a para cima até passar do limite de construção e sair do mundo. É um desafio de engenharia bem Create: precisa de força em todos os estágios ao mesmo tempo.
+3. **Drenar pelo processo de Penrose**: um buraco girando (Kerr) perde até 29% da massa quando se extrai a energia de rotação dele, jogando matéria na ergosfera de modo que parte escape com mais energia do que entrou. Um **Extrator de Penrose** encolheria o buraco gerando muita força rotacional. Seria a fonte de energia de fim de jogo do mod.
+4. **Bomba de buraco negro** (Press & Teukolsky, 1972): um espelho em volta de um buraco girando amplifica ondas a cada reflexão. É a mesma família do Penrose, mas perigosa se o espelho aguentar demais.
+5. **Despejar no tempo**: com a viagem de área (etapa 3), levar a esfera que contém o buraco para o Dia Zero. Isso só muda o problema de lugar, a não ser que o destino seja um passado sem matéria em volta.
+
 ### Vaso, aros e tiers (implementado)
 
 **Vaso de vácuo** (código em `content/core/Vessel.java`): uma casca fechada de **Vidro de Contenção** em volta do núcleo, com os emissores embutidos na parede (tag `timebreaker:vessel_walls`).
@@ -136,7 +163,7 @@ Shader de pós-processamento (`assets/timebreaker/shaders/program/lensing.fsh`) 
 - Com um shaderpack do Iris/Oculus ativo, ou com `gravitationalLensing = false` na configuração de cliente, volta o visual da etapa 1.
 - Limitações de lente em tela: só desvia o que já está renderizado na tela, então perto das bordas a imagem desviada estica.
 
-Próximas etapas: o pacote de Ponder, a máquina do tempo de Morris–Thorne–Yurtsever (Δt = ∫(1 − 1/γ) dt), a esfera dos aros como área de efeito com as animações de fora e de dentro, e depois levar a área, a Âncora e os controles.
+Próximas etapas: a máquina do tempo de Morris–Thorne–Yurtsever (Δt = ∫(1 − 1/γ) dt), a esfera dos aros como área de efeito com as animações de fora e de dentro, e depois levar a área, a Âncora e os controles.
 
 ### Feixe (implementado)
 
@@ -267,7 +294,8 @@ Endgame. A máquina vai junto com o jogador, então não existe contador nem ris
 - [x] Etapa 2: shader de lente gravitacional (matemática com GameTests)
 - [x] Vaso, aros e tiers: buraco negro maior, tiers, vaso de vácuo de vidro de contenção, feixes de carga, três aros, atração e queda no buraco (com GameTests)
 - [x] Rompimento que cresce devagar: limite de Eddington, ponto de ruptura, buraco solto preso pelo campo do anel, recaptura e queda (com GameTests)
-- [ ] Pacote de Ponder: versão simples, Nível 1, Nível 2, anel redondo de 56, contenção e vaso, tiers
+- [x] Pacote de Ponder: montagem simples, Nível 1 (anel de 17 rebobinando uma árvore), Nível 2 (anel redondo de 56 com dipolos nas curvas e quadrupolos a cada 6 a 8 peças), contenção e vaso, tiers e rompimento. Esquemáticos gerados por `tools/ponder/schematics.py`; textos em inglês extraídos das cenas e em português mantidos por `tools/ponder/lang.py`
+- [ ] Singularidade descontrolada: buraco que para acima da massa de Bondi não some mais e come uma esfera crescente (opção de servidor); contenção por fome, canhão de massa ou Extrator de Penrose
 - [ ] Etapa 3: máquina do tempo de Morris–Thorne–Yurtsever, área dos aros, animações
 - [ ] Etapa 4: levar a área, Âncora e controles
 - [ ] Armadura Sintonizada: viagem pessoal de ida e volta ao Dia Zero; sem ela, o jogador fica preso lá (substitui o cordão de 5 minutos)
@@ -282,4 +310,4 @@ Endgame. A máquina vai junto com o jogador, então não existe contador nem ris
 
 - Texturas e modelos próprios (hoje as peças do anel usam texturas do Create: cano de vidro, carcaças de cobre, andesito e latão).
 - Balanceamento de todos os números.
-- Ponder scenes para cada máquina.
+- Ponder: falta uma cena de viagem ao Dia Zero e, mais adiante, das etapas 3 e 4.

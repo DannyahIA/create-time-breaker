@@ -2,10 +2,12 @@ package dev.timebreaker.content.ring;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 
 import dev.timebreaker.content.ring.BeamConductor.Element;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -25,7 +27,12 @@ public final class RingScanner {
 	private RingScanner() {}
 
 	public static RingScan scan(Level level, BlockPos start) {
-		if (!level.isLoaded(start))
+		return scan(level, start, level::isLoaded);
+	}
+
+	/** @param loaded which positions can be judged; a ring reaching anywhere else counts as unloaded */
+	public static RingScan scan(BlockGetter level, BlockPos start, Predicate<BlockPos> loaded) {
+		if (!loaded.test(start))
 			return RingScan.failure(RingScan.Status.UNLOADED, null);
 		BlockState startState = level.getBlockState(start);
 		if (!(startState.getBlock() instanceof BeamConductor startConductor))
@@ -51,7 +58,7 @@ public final class RingScanner {
 				return RingScan.failure(RingScan.Status.TOO_LARGE, null);
 
 			BlockPos next = current.relative(exit);
-			if (!level.isLoaded(next))
+			if (!loaded.test(next))
 				return RingScan.failure(RingScan.Status.UNLOADED, null);
 			BlockState nextState = level.getBlockState(next);
 			Direction entry = exit.getOpposite();
@@ -137,7 +144,7 @@ public final class RingScanner {
 	 * Cavities spinning the same way as most of the field push the beam; the others push against it.
 	 * The whole ring is then scaled by phase sync: the slowest cavity's speed over the fastest.
 	 */
-	private static RingScan measureCavities(Level level, List<BlockPos> segments, List<Element> elements) {
+	private static RingScan measureCavities(BlockGetter level, List<BlockPos> segments, List<Element> elements) {
 		List<Float> fields = new ArrayList<>();
 		for (int i = 0; i < segments.size(); i++)
 			if (elements.get(i) == Element.RF_CAVITY && level.getBlockEntity(segments.get(i)) instanceof RFCavityBlockEntity cavity)

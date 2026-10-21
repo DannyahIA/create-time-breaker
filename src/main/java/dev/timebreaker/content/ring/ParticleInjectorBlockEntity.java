@@ -168,6 +168,24 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 		}
 	}
 
+	/**
+	 * For Ponder scenes: traces the ring and shows its beam at the given energy, the way a running machine would look,
+	 * without simulating it. A Ponder world can't tell which chunks are loaded, so the trace treats all as loaded.
+	 */
+	public void showcase(float energy) {
+		BlockPos front = worldPosition.relative(getBlockState().getValue(ParticleInjectorBlock.FACING));
+		RingScan scan = RingScanner.scan(level, front, pos -> true);
+		setBeamPath(scan.segments());
+		status = scan.status();
+		segmentCount = scan.segments().size();
+		diameter = scan.diameter();
+		cavityCount = scan.cavityCount();
+		totalField = scan.totalField();
+		phaseSync = scan.phaseSync();
+		beam.load(energy, 0);
+		injecting = energy > 0;
+	}
+
 	/** Returns whether anything shown to players changed. */
 	private boolean rescan() {
 		BlockPos front = worldPosition.relative(getBlockState().getValue(ParticleInjectorBlock.FACING));
