@@ -13,26 +13,21 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 /**
  * A black hole that broke out of its containment. Nothing holds it up any more, so it falls, swallowing every
- * block in its way, pulling in whatever is near and hurting whatever gets too close. It keeps falling until it hits
+ * block in its way and pulling in whatever is near (see {@link Gravity}). It keeps falling until it hits
  * something it can't swallow, like bedrock, or leaves the world, and goes out in a Hawking flash.
  */
 public class FallingSingularity extends Entity {
 	private static final EntityDataAccessor<Float> MASS = SynchedEntityData.defineId(FallingSingularity.class, EntityDataSerializers.FLOAT);
 	private static final double GRAVITY = 0.04;
 	private static final double TERMINAL_SPEED = 0.6;
-	/** Pull per tick at one block from a unit of mass, Newtonian: falls off with the square of the distance. */
-	private static final double PULL = 0.3;
-	private static final float MASS_PER_BLOCK = 0.001f;
+	private static final float MASS_PER_BLOCK = 0.0001f;
 
 	private double fallSpeed;
 
@@ -92,7 +87,7 @@ public class FallingSingularity extends Entity {
 			return;
 		}
 		mass += swallowed;
-		pull(mass, radius);
+		Gravity.pull((ServerLevel) level(), position(), mass, entity -> true);
 		setMass(mass);
 	}
 
@@ -117,27 +112,6 @@ public class FallingSingularity extends Entity {
 			gained += MASS_PER_BLOCK;
 		}
 		return gained;
-	}
-
-	private void pull(float mass, float swallowRadius) {
-		double range = 4 + 6 * mass;
-		for (Entity entity : level().getEntities(this, new AABB(position(), position()).inflate(range))) {
-			if (entity instanceof Player player && (player.isCreative() || player.isSpectator()))
-				continue;
-			Vec3 toward = position().subtract(entity.position());
-			double distance = toward.length();
-			if (distance > range || distance < 1e-3)
-				continue;
-			double strength = Math.min(0.15, PULL * mass / (distance * distance));
-			entity.setDeltaMovement(entity.getDeltaMovement().add(toward.scale(strength / distance)));
-			entity.hurtMarked = true;
-			if (distance > swallowRadius)
-				continue;
-			if (entity instanceof LivingEntity living)
-				living.hurt(level().damageSources().magic(), 3);
-			else
-				entity.discard();
-		}
 	}
 
 	private void vanish() {

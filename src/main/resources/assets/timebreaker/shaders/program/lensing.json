@@ -1,19 +1,118 @@
 {
-  "blend": { "func": "add", "srcrgb": "one", "dstrgb": "zero" },
+  "blend": {
+    "func": "add",
+    "srcrgb": "one",
+    "dstrgb": "zero"
+  },
   "vertex": "sobel",
   "fragment": "timebreaker:lensing",
-  "attributes": ["Position"],
-  "samplers": [{ "name": "DiffuseSampler" }, { "name": "DiffuseDepthSampler" }],
+  "attributes": [
+    "Position"
+  ],
+  "samplers": [
+    {
+      "name": "DiffuseSampler"
+    },
+    {
+      "name": "DiffuseDepthSampler"
+    }
+  ],
   "uniforms": [
-    { "name": "ProjMat", "type": "matrix4x4", "count": 16, "values": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] },
-    { "name": "InSize", "type": "float", "count": 2, "values": [1, 1] },
-    { "name": "OutSize", "type": "float", "count": 2, "values": [1, 1] },
-    { "name": "HoleX", "type": "float", "count": 1, "values": [0.5] },
-    { "name": "HoleY", "type": "float", "count": 1, "values": [0.5] },
-    { "name": "HoleDepth", "type": "float", "count": 1, "values": [1] },
-    { "name": "RsScreen", "type": "float", "count": 1, "values": [0] },
-    { "name": "RadToScreen", "type": "float", "count": 1, "values": [1] },
-    { "name": "Aspect", "type": "float", "count": 1, "values": [1] },
-    { "name": "Active", "type": "float", "count": 1, "values": [0] }
+    {
+      "name": "ProjMat",
+      "type": "matrix4x4",
+      "count": 16,
+      "values": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "name": "OutSize",
+      "type": "float",
+      "count": 2,
+      "values": [
+        1,
+        1
+      ]
+    },
+    {
+      "name": "HoleX",
+      "type": "float",
+      "count": 1,
+      "values": [
+        0.5
+      ]
+    },
+    {
+      "name": "HoleY",
+      "type": "float",
+      "count": 1,
+      "values": [
+        0.5
+      ]
+    },
+    {
+      "name": "HoleDepth",
+      "type": "float",
+      "count": 1,
+      "values": [
+        1
+      ]
+    },
+    {
+      "name": "RsScreen",
+      "type": "float",
+      "count": 1,
+      "values": [
+        0
+      ]
+    },
+    {
+      "name": "RadToScreen",
+      "type": "float",
+      "count": 1,
+      "values": [
+        1
+      ]
+    },
+    {
+      "name": "Aspect",
+      "type": "float",
+      "count": 1,
+      "values": [
+        1
+      ]
+    },
+    {
+      "name": "Active",
+      "type": "float",
+      "count": 1,
+      "values": [
+        0
+      ]
+    },
+    {
+      "name": "Plunge",
+      "type": "float",
+      "count": 1,
+      "values": [
+        0.0
+      ]
+    }
   ]
 }

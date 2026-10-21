@@ -15,6 +15,8 @@ uniform float RsScreen;
 uniform float RadToScreen;
 uniform float Aspect;
 uniform float Active;
+// How far a falling player is into the hole, 0 to 1; 0 for an ordinary view.
+uniform float Plunge;
 
 in vec2 texCoord;
 out vec4 fragColor;
@@ -59,15 +61,17 @@ void main() {
     if (Active < 0.5 || RsScreen <= 0.0)
         return;
 
-    // Anything in front of the hole reaches the camera without passing it.
-    if (texture(DiffuseDepthSampler, texCoord).r < HoleDepth)
+    // Anything in front of the hole reaches the camera without passing it. Falling in, nothing is in front.
+    if (Plunge <= 0.0 && texture(DiffuseDepthSampler, texCoord).r < HoleDepth)
         return;
 
     vec2 offset = texCoord - vec2(HoleX, HoleY);
     offset.x *= Aspect;
-    float r = length(offset);
+    // Falling in, the tides stretch the view along the fall and squeeze it across.
+    float stretch = 1.0 + 0.6 * Plunge;
+    float r = length(vec2(offset.x * stretch, offset.y / stretch));
     float x = r / RsScreen;
-    if (x > CUTOFF)
+    if (x > CUTOFF && Plunge <= 0.0)
         return;
     if (x < SHADOW) {
         fragColor = vec4(0.0, 0.0, 0.0, 1.0);
@@ -76,9 +80,19 @@ void main() {
 
     // Lens equation for a far background: the light seen at angle theta came from theta - alpha.
     float source = r - deflection(x) * RadToScreen;
-    vec2 direction = offset / r;
+    vec2 direction = offset / length(offset);
     vec2 sampleAt = vec2(HoleX, HoleY) + vec2(direction.x / Aspect, direction.y) * source;
     vec3 lensed = texture(DiffuseSampler, clamp(sampleAt, vec2(0.001), vec2(0.999))).rgb;
+
+    if (Plunge > 0.0) {
+        // Light falling in alongside you arrives blueshifted; then the last of it goes out.
+        float luma = dot(lensed, vec3(0.299, 0.587, 0.114));
+        vec3 blueshifted = luma * vec3(0.6, 0.85, 1.4) + vec3(0.02, 0.05, 0.12) * Plunge;
+        lensed = mix(lensed, blueshifted, Plunge);
+        lensed *= 1.0 - smoothstep(0.8, 1.0, Plunge);
+        fragColor = vec4(lensed, 1.0);
+        return;
+    }
 
     // Fade the effect out toward the cutoff so its edge never shows.
     float fade = 1.0 - smoothstep(CUTOFF * 0.6, CUTOFF, x);

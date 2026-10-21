@@ -47,24 +47,64 @@ Encapsular é clicar com o item no tubo; agachar com a chave inglesa tira a carc
 
 O núcleo segura um mini buraco negro. As relações são as reais, em escala de jogo (código em `content/core/BlackHole.java`):
 
-- **Raio de Schwarzschild** rₛ = 2GM/c², aqui 0,2 bloco por unidade de massa.
+- **Raio de Schwarzschild** rₛ = 2GM/c², aqui 0,5 bloco por unidade de massa (era 0,2 antes do vaso).
 - **Sombra** de 2,598 rₛ (luz que passa mais perto cai), **esfera de fótons** em 1,5 rₛ, **borda interna do disco** (órbita estável mais interna, ISCO) em 3 rₛ.
 - **Radiação Hawking**: perde massa a K/M² por tick, então sozinho um buraco de massa M dura M³/3K. Com K = 1/60000: uma semente de 0,125 some em ~2 s, um buraco de 1 de massa dura ~17 min, um de 3 dura horas.
 - **Alimentação pelo feixe**: um feixe no Dia Zero alimenta 1 de massa em 30 s; mais fraco, proporcionalmente menos; abaixo do nível 1, nada.
 - **Massa crítica** √(K/alimentação): só acima dela a alimentação vence a evaporação. O equilíbrio é instável, como na física real: o buraco precisa ser semeado acima da crítica (1,25×) para crescer, e se o feixe enfraquecer abaixo do que a massa precisa, ele encolhe cada vez mais rápido até evaporar num **clarão de Hawking**. No Dia Zero a crítica é 0,1; no começo do nível 1, ~0,22.
 - **Acender**: só com contenção funcionando e o feixe no nível 1 ou acima.
+- **Acreção de Bondi**: no ar livre o buraco engole o ar à taxa Ṁ ∝ ρM², contra a perda de Hawking ∝ 1/M². As duas se igualam em **0,5 de massa**: abaixo disso o buraco ainda evapora, acima o ar vence e ele cresce sozinho, sem o feixe, até passar da contenção e se soltar. No vácuo (ρ = 0) não há acreção.
 
-**Contenção** (código em `content/core/Containment.java`): buracos negros carregados (Reissner–Nordström) podem ser segurados eletromagneticamente, mas só com forças equilibradas.
-- **Emissor de Contenção**: bloco cinético com eixo atrás (como o Motor do Create), frente virada para o núcleo, a até 4 blocos, sem nada no meio. 4 SU por RPM.
-- Os emissores funcionam em **pares opostos**; cada eixo segura o que o emissor mais lento do par aguenta. Um par a 256 RPM segura 1 de massa; três pares, 3. Emissor sobrecarregado não segura nada.
-- O campo desvia a alimentação que passa da capacidade, então o buraco para de crescer nela.
-- **Rompimento**: se a capacidade ficar abaixo da massa por 2 s, ou se o núcleo for quebrado com um buraco dentro, ele se solta. Um buraco solto **cai**, como cairia de verdade: atravessa a matéria engolindo um poço até algo inquebrável (rocha-mãe) ou o fundo do mundo, puxa entidades (força ∝ M/r²), fere quem chega na sombra e engole itens. Some num clarão de Hawking lá embaixo.
+**Contenção** (código em `content/core/Containment.java`): só um buraco negro carregado (Reissner–Nordström) pode ser empurrado por um campo, e só fica parado onde as forças se equilibram.
+- **Emissor de Contenção**: bloco cinético com eixo atrás (como o Motor do Create), frente virada para o núcleo, a até 16 blocos, sem nada no meio. Dispara um **feixe de elétrons** no buraco, que repõe a carga que ele perde por produção de pares e empurra essa carga. 4 SU por RPM.
+- Os emissores funcionam em **pares opostos**; cada eixo segura o que o emissor mais lento do par aguenta. Um par a 128 RPM segura 1 de massa; três pares a 256, 6. Emissor sobrecarregado não segura nada.
+- **Espaço**: a órbita estável mais interna do buraco (3 rₛ) não pode alcançar o emissor mais próximo nem a parede do vaso; mais perto, as forças de maré arrancariam o bloco. A capacidade é o menor entre o que os emissores seguram e o que cabe no espaço.
+- O injetor só alimenta até a capacidade, então o buraco para de crescer nela. O ar engolido não tem como ser recusado.
+- **Rompimento**: se a capacidade ficar abaixo da massa por 2 s, ou se o núcleo for quebrado com um buraco dentro, ele se solta. Um buraco solto **cai**, como cairia de verdade: atravessa a matéria engolindo um poço até algo inquebrável (rocha-mãe) ou o fundo do mundo, puxando e engolindo o que estiver perto (ver Gravidade). Some num clarão de Hawking lá embaixo.
 
-**Viagem ao Dia Zero**: precisa de pelo menos 1 de massa no buraco (logo, pelo menos um par de emissores a 256 RPM) e o feixe no Dia Zero. A viagem tira 1 de massa.
+**Viagem ao Dia Zero**: precisa de um buraco **estelar** (pelo menos 1 de massa, logo pelo menos um par de emissores a 128 RPM e um vaso, já que acima de 0,5 o ar o faria crescer sozinho) e o feixe no Dia Zero. A viagem tira 1 de massa.
 
-**Visual sem shader** (`BlackHoleRenderer`): esfera preta com o tamanho da sombra (2,598 rₛ, que é como um buraco de Schwarzschild aparece de qualquer distância), anel de fótons sempre virado para a câmera, disco de acreção de 3 rₛ a 5 rₛ com temperatura ∝ r^(−3/4) e órbitas ∝ r^(−3/2) (o interior gira mais rápido). Os dois aros agora são as bobinas de contenção, logo fora do disco; aparecem só com contenção ligada. O núcleo virou uma gaiola aberta para o buraco aparecer lá dentro.
+**Visual sem shader** (`BlackHoleRenderer`): esfera preta com o tamanho da sombra (2,598 rₛ, que é como um buraco de Schwarzschild aparece de qualquer distância), anel de fótons sempre virado para a câmera, disco de acreção de 3 rₛ a 5 rₛ com temperatura ∝ r^(−3/4) e órbitas ∝ r^(−3/2) (o interior gira mais rápido). O disco para antes da parede do vaso. O núcleo é uma gaiola aberta para o buraco aparecer lá dentro.
 
-Os óculos no núcleo mostram a contenção (capacidade e cada par), a massa e a capacidade, rₛ e sombra, aviso de contenção fraca, quanto tempo ele dura sem alimentação e se já dá para viajar.
+Os óculos no núcleo mostram o vaso (selado, vazando e onde, ou ausente), a contenção (capacidade, cada par e se o espaço limita), o tier, a massa e a capacidade, rₛ e sombra, o raio do campo temporal, aviso de que o buraco está engolindo o ar, aviso de contenção fraca, quanto tempo ele dura sem alimentação e se já dá para viajar.
+
+### Vaso, aros e tiers (implementado)
+
+**Vaso de vácuo** (código em `content/core/Vessel.java`): uma casca fechada de **Vidro de Contenção** em volta do núcleo, com os emissores embutidos na parede (tag `timebreaker:vessel_walls`).
+- O vidro é **safira sintética**, o material das janelas de vácuo de verdade: transparente e com a resistência a explosões da obsidiana. Precisa de picareta de ferro.
+- **Detecção**: a partir do núcleo, inunda tudo que não é parede. Se a inundação passa de 16 blocos do núcleo em qualquer direção, a casca tem um buraco, e os óculos apontam onde: o bloco do caminho de fuga com parede dos dois lados (uma vidraça faltando) ou, se não houver, o primeiro ao lado de uma parede.
+- **Selado**: o buraco engole o pouco ar de dentro e fica no vácuo, sem acreção de Bondi. O raio interno (distância até a parede mais próxima) limita o tamanho do buraco pela regra do espaço.
+- **Proteção**: o que puxa quem está fora é o ar correndo para dentro do buraco e a gravidade de perto. Atrás do vidro não há ar correndo, e a parede segura, então **ninguém fora do vaso é puxado**. Quem estiver dentro continua sendo.
+- Varredura a cada 2 s; o vidro é imune ao rebobinar.
+- **Painel**: com o vaso fechado, o núcleo fica fora de alcance (e perto demais do buraco). Usar qualquer vidro do vaso com a mão vazia aciona o núcleo lá dentro. A volta do Dia Zero é no ponto de onde o jogador partiu, e não mais em cima da câmara, que agora fica dentro do vaso.
+
+**Tiers** (`BlackHole.Tier`), com os nomes das classes reais:
+
+| Tier | Massa | rₛ (blocos) | Sombra (diâmetro) | Campo temporal (raio) |
+|---|---|---|---|---|
+| I Micro | < 0,25 | < 0,125 | < 0,65 | < 1,3 |
+| II Primordial | 0,25 a 1 | 0,125 a 0,5 | 0,65 a 2,6 | 1,3 a 5,1 |
+| III Estelar | 1 a 2,5 | 0,5 a 1,25 | 2,6 a 6,5 | 5,1 a 12,8 |
+| IV Intermediário | 2,5 a 4,5 | 1,25 a 2,25 | 6,5 a 11,7 | 12,8 a 23 |
+| V Supermassivo | 4,5 a 6 | 2,25 a 3 | 11,7 a 15,6 | 23 a 31 |
+
+- O teto de 6 vem dos três pares de emissores a 256 RPM. Um buraco de 6 precisa de 9 blocos de espaço (3 rₛ), ou seja, um vaso de pelo menos 19 de largura.
+- O disco esfria com a massa, T ∝ M^(−1/4): o micro queima branco-azulado e o supermassivo brilha laranja.
+- Viajar ao Dia Zero pede o tier III.
+
+**Três aros = campo temporal**: marcam a esfera onde os relógios andam 5% mais devagar que longe do buraco. Da dilatação gravitacional 1 − √(1 − rₛ/r) = ε sai r = rₛ / (2ε − ε²) ≈ 10,26 rₛ, quatro vezes a sombra. Cada aro gira em torno de um eixo próprio, como uma esfera armilar, e juntos varrem a esfera que a viagem vai levar junto (etapa 3). O raio abre suavemente quando o buraco cresce. Os feixes de carga dos emissores aparecem como raios azuis até o buraco.
+
+**Gravidade** (`Gravity.java`): aceleração de Newton a = GM/r², que com rₛ = 2GM/c² vira a = (c²/2)·rₛ/r²; em jogo, 1·rₛ/r² blocos/tick², com teto de 0,2 e alcance até onde cai para 0,004 (≈16·√rₛ blocos). Dentro de 2 rₛ, a órbita marginalmente ligada, quem cai do repouso não tem mais como escapar: criaturas são despedaçadas pelas marés na hora, itens e projéteis somem, e jogadores entram na **espaguetificação**. Vale para o núcleo (respeitando o vaso) e para o buraco solto.
+
+**Espaguetificação**: efeito de 5 s que prende o jogador (velocidade, pulo e gravidade zerados, sem cura por leite) e mostra a queda; no fim, dano `timebreaker:spaghettification`, que ignora armadura, efeitos e totem. Mensagem de morte própria.
+
+**A queda vista de dentro** (`PlungeView` + o mesmo shader de lente com o uniform `Plunge`), seguindo as simulações de observadores caindo num buraco negro:
+- a sombra cresce a partir do centro da tela até tomar tudo, com o céu espremido num anel brilhante em volta (a própria lente);
+- a luz que cai junto chega com **desvio para o azul**;
+- as **marés** esticam a imagem ao longo da queda e a apertam na transversal;
+- **aberração**: o campo de visão abre e o mundo à frente se junta no centro; a câmera gira devagar;
+- no fim, tudo apaga.
+Sem o shader (shaderpack ou configuração), a tela azula e escurece.
 
 ### Etapa 2: lente gravitacional (implementada)
 
@@ -81,7 +121,7 @@ Shader de pós-processamento (`assets/timebreaker/shaders/program/lensing.fsh`) 
 - Com um shaderpack do Iris/Oculus ativo, ou com `gravitationalLensing = false` na configuração de cliente, volta o visual da etapa 1.
 - Limitações de lente em tela: só desvia o que já está renderizado na tela, então perto das bordas a imagem desviada estica.
 
-Próximas etapas: shader de lente gravitacional (a conta da demonstração rodando no jogo), a máquina do tempo de Morris–Thorne–Yurtsever (Δt = ∫(1 − 1/γ) dt), a esfera dos aros como área de efeito com as animações de fora e de dentro, e depois levar a área, a Âncora e os controles.
+Próximas etapas: o rompimento que cresce devagar (acreção de Bondi engolindo o mundo em volta, como a escuridão do Dimensional Doors), o pacote de Ponder, a máquina do tempo de Morris–Thorne–Yurtsever (Δt = ∫(1 − 1/γ) dt), a esfera dos aros como área de efeito com as animações de fora e de dentro, e depois levar a área, a Âncora e os controles.
 
 ### Feixe (implementado)
 
@@ -156,6 +196,13 @@ Limitações conhecidas (v1):
 - A chegada é no topo do terreno, que pode ser água ou árvore.
 - O servidor de GameTest não carrega dimensões de datapack, então a viagem em si não tem teste automático. As regras do cordão são testadas direto (`TemporalTravel.decide`).
 
+### Duas formas de viajar (planejado)
+
+O cordão de até 5 minutos é provisório: não faz sentido o jogador ir e voltar só porque o tempo acabou. A viagem passa a ter duas formas:
+
+1. **Viagem de área**: os três aros do buraco negro delimitam uma esfera, e tudo dentro dela vai junto para o Dia Zero (etapas 3 e 4).
+2. **Viagem pessoal com Armadura Sintonizada**: o jogador constrói uma armadura sintonizada com a máquina do tempo. Com ela, ele pode ir ao Dia Zero e voltar. Quem vai sem ela fica preso lá, e só sai construindo uma máquina no Dia Zero ou morrendo.
+
 ### Paradoxos
 
 - **Envelhecimento**: o que é deixado no passado aparece no presente envelhecido (muda vira árvore, cobre oxida, baú enterrado muda de conteúdo).
@@ -203,8 +250,14 @@ Endgame. A máquina vai junto com o jogador, então não existe contador nem ris
 - [x] Fase B: núcleo temporal com carga, partículas e dois aros (com GameTests)
 - [x] Etapa 1: física do buraco negro (massa, Hawking, contenção, rompimento) e visual sem shader (com GameTests)
 - [x] Etapa 2: shader de lente gravitacional (matemática com GameTests)
+- [x] Vaso, aros e tiers: buraco negro maior, tiers, vaso de vácuo de vidro de contenção, feixes de carga, três aros, atração e queda no buraco (com GameTests)
+- [ ] Rompimento que cresce devagar por acreção de Bondi
+- [ ] Pacote de Ponder: versão simples, Nível 1, Nível 2, anel redondo de 56, contenção e vaso, tiers
 - [ ] Etapa 3: máquina do tempo de Morris–Thorne–Yurtsever, área dos aros, animações
 - [ ] Etapa 4: levar a área, Âncora e controles
+- [ ] Armadura Sintonizada: viagem pessoal de ida e volta ao Dia Zero; sem ela, o jogador fica preso lá (substitui o cordão de 5 minutos)
+- [ ] Medidor do anel: bloco no estilo do stressômetro do Create, que observa a tubulação e mede o raio do acelerador e do feixe
+- [ ] Integração com o Create: Display Link (energia do feixe, diâmetro, massa, tier), comparadores e o resto das peças de informação do Create funcionando com os blocos novos
 - [ ] Fase C: ecos e rebobinar animado
 - [ ] Paradoxos: envelhecimento e causalidade
 - [ ] Fraturas

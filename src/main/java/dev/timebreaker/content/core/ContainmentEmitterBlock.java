@@ -11,9 +11,11 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * Projects the field that holds a temporal core's black hole in place. A charged black hole can only be held
- * electromagnetically, and only if the forces balance, so emitters work in opposite pairs around the core.
- * Like Create's motor, {@link #FACING} is the side with the shaft; the field leaves through the other side.
+ * Fires a beam of electrons into a temporal core's black hole. The beam keeps the hole charged, topping up what it
+ * loses to pair production, and pushes on that charge; a black hole can only be held electromagnetically, and only
+ * if the forces balance, so emitters work in opposite pairs around the core. Built into a vacuum vessel, they are
+ * part of its wall. Like Create's motor, {@link #FACING} is the side with the shaft; the beam leaves through the
+ * other side.
  */
 public class ContainmentEmitterBlock extends DirectionalKineticBlock implements IBE<ContainmentEmitterBlockEntity> {
 

@@ -6,6 +6,7 @@ import com.simibubi.create.foundation.data.SharedProperties;
 import com.tterrag.registrate.util.entry.BlockEntry;
 
 import dev.timebreaker.content.core.ContainmentEmitterBlock;
+import dev.timebreaker.content.core.ContainmentGlassBlock;
 import dev.timebreaker.content.rewind.TemporalDischargerBlock;
 import dev.timebreaker.content.ring.BeamConductor;
 import dev.timebreaker.content.ring.BeamPipeBlock;
@@ -14,6 +15,7 @@ import dev.timebreaker.content.ring.EncasedBeamPipeBlock;
 import dev.timebreaker.content.ring.ParticleInjectorBlock;
 import dev.timebreaker.content.ring.RFCavityBlock;
 import dev.timebreaker.content.travel.TemporalChamberBlock;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.material.MapColor;
 
 public class TBBlocks {
@@ -91,6 +93,21 @@ public class TBBlocks {
 			.properties(p -> p.mapColor(MapColor.COLOR_LIGHT_BLUE)
 				.noOcclusion())
 			.onRegister(block -> BlockStressValues.IMPACTS.register(block, () -> CONTAINMENT_EMITTER_IMPACT))
+			.item()
+			.build()
+			.register();
+
+	// Synthetic sapphire, what real vacuum viewports are made of: as clear as glass and as tough as obsidian.
+	public static final BlockEntry<ContainmentGlassBlock> CONTAINMENT_GLASS =
+		REGISTRATE.block("containment_glass", ContainmentGlassBlock::new)
+			.initialProperties(() -> Blocks.GLASS)
+			.properties(p -> p.mapColor(MapColor.COLOR_LIGHT_BLUE)
+				.strength(5f, 1200f)
+				.requiresCorrectToolForDrops()
+				.isValidSpawn((state, level, pos, entity) -> false)
+				.isRedstoneConductor((state, level, pos) -> false)
+				.isSuffocating((state, level, pos) -> false)
+				.isViewBlocking((state, level, pos) -> false))
 			.item()
 			.build()
 			.register();

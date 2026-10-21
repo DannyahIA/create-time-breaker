@@ -72,6 +72,8 @@ neoForge {
         gameTestServer {
             type = "gameTestServer"
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+            // Its own folder, so tests can run while the dev client is open.
+            gameDirectory = project.file('run-gametest')
         }
 
         data {

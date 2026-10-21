@@ -94,6 +94,8 @@ public final class TemporalTravel {
 		if (target == null)
 			return;
 
+		// Back where they stood: next to the chamber is inside the vessel, within reach of the hole.
+		Vec3 departure = player.position();
 		core.spendForTrip();
 		effects(level, player.position(), SoundEvents.PORTAL_TRIGGER);
 		arriveAtSurface(player, target, chamberPos);
@@ -106,8 +108,7 @@ public final class TemporalTravel {
 		}
 
 		long window = Beam.dayZeroWindowTicks(injector.getBeamEnergy());
-		Vec3 returnPos = Vec3.atBottomCenterOf(chamberPos.above());
-		new TemporalTether(level.dimension(), injector.getBlockPos(), returnPos, overworldTime(level.getServer()) + window)
+		new TemporalTether(level.dimension(), injector.getBlockPos(), departure, overworldTime(level.getServer()) + window)
 			.attach(player);
 		message(player, TBLang.translate("travel.arrived", TBLang.formatTicks(window)).style(ChatFormatting.LIGHT_PURPLE));
 	}

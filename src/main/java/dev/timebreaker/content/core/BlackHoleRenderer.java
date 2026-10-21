@@ -17,7 +17,8 @@ import net.minecraft.world.phys.Vec3;
  *   <li>the shadow, a black sphere of 2.598 r_s, which is how big a Schwarzschild hole looks from any distance;</li>
  *   <li>the photon ring hugging the shadow, always facing the camera, the way lensed light wraps around it;</li>
  *   <li>a thin accretion disc from the innermost stable orbit (3 r_s) outwards, hotter and faster toward the middle:
- *       temperature falls off as r^(-3/4) and orbits slow as r^(-3/2).</li>
+ *       temperature falls off as r^(-3/4) and orbits slow as r^(-3/2). Bigger holes have cooler discs,
+ *       T ∝ M^(-1/4), so a micro hole burns blue-white and a supermassive one glows orange.</li>
  * </ul>
  * With the lensing shader on, the shadow and the photon ring are left to {@link GravitationalLensing}.
  */
@@ -35,6 +36,12 @@ public final class BlackHoleRenderer {
 	 */
 	public static void render(PoseStack poseStack, MultiBufferSource buffers, Vec3 center, Vec3 worldCenter, float mass,
 							  float spinDegrees) {
+		render(poseStack, buffers, center, worldCenter, mass, spinDegrees, Float.POSITIVE_INFINITY);
+	}
+
+	/** @param discLimit how far out the disc may reach, to keep it inside a vessel */
+	public static void render(PoseStack poseStack, MultiBufferSource buffers, Vec3 center, Vec3 worldCenter, float mass,
+							  float spinDegrees, float discLimit) {
 		float radius = BlackHole.schwarzschildRadius(mass);
 		if (radius <= 0)
 			return;
@@ -47,7 +54,8 @@ public final class BlackHoleRenderer {
 			shadow(buffers.getBuffer(RenderType.debugQuads()), pose, center, radius * BlackHole.SHADOW_FACTOR);
 
 		VertexConsumer glow = buffers.getBuffer(RenderType.lightning());
-		disc(glow, pose, center, radius, (float) Math.toRadians(spinDegrees));
+		disc(glow, pose, center, radius, Math.min(radius * DISC_OUTER_FACTOR, discLimit), BlackHole.discHeat(mass),
+			(float) Math.toRadians(spinDegrees));
 		if (!lensed)
 			photonRing(glow, pose, center, worldCenter, radius);
 	}
@@ -83,17 +91,18 @@ public final class BlackHoleRenderer {
 		buffer.addVertex(pose, (float) at.x, (float) at.y, (float) at.z).setColor(0f, 0f, 0f, 1f);
 	}
 
-	private static void disc(VertexConsumer buffer, Matrix4f pose, Vec3 center, float radius, float spin) {
+	private static void disc(VertexConsumer buffer, Matrix4f pose, Vec3 center, float radius, float outer, float heat,
+							 float spin) {
 		Vec3 across = new Vec3(Math.cos(DISC_TILT), Math.sin(DISC_TILT), 0);
 		Vec3 depth = new Vec3(0, 0, 1);
 		float inner = radius * BlackHole.ISCO_FACTOR;
-		float outer = radius * DISC_OUTER_FACTOR;
+		if (outer <= inner)
+			return;
 		int rings = 5, segments = 48;
 		for (int i = 0; i < rings; i++) {
 			float r0 = inner + (outer - inner) * i / rings, r1 = inner + (outer - inner) * (i + 1) / rings;
 			float middle = (r0 + r1) / 2;
-			float temperature = (float) Math.pow(inner / middle, 0.75);
-			float[] color = { 1f, 0.47f + 0.53f * temperature, 0.16f + 0.78f * temperature * temperature };
+			float[] color = blackbody(heat * (float) Math.pow(inner / middle, 0.75));
 			// Keplerian: inner orbits come round faster, so the bright streaks shear as they turn.
 			double orbit = spin * 4 * Math.pow(inner / middle, 1.5);
 			for (int j = 0; j < segments; j++) {
@@ -110,6 +119,14 @@ public final class BlackHoleRenderer {
 					glow(buffer, pose, quad[k], color, alpha);
 			}
 		}
+	}
+
+	/** Rough colour of something glowing at the given temperature, where 1 is white hot: orange below, blue above. */
+	private static float[] blackbody(float temperature) {
+		if (temperature <= 1)
+			return new float[] { 1f, 0.47f + 0.53f * temperature, 0.16f + 0.78f * temperature * temperature };
+		float hotter = Math.min(1, temperature - 1);
+		return new float[] { 1 - 0.35f * hotter, 1 - 0.15f * hotter, 0.94f + 0.06f * hotter };
 	}
 
 	private static Vec3 ringPoint(Vec3 center, Vec3 a, Vec3 b, float radius, double angle) {

@@ -59,6 +59,15 @@ public final class GravitationalLensing {
 	public static void onRenderLevelStage(RenderLevelStageEvent event) {
 		if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_LEVEL)
 			return;
+		PlungeView.setDrawnByShader(false);
+		float partialTick = event.getPartialTick().getGameTimeDeltaPartialTick(false);
+		float plunge = PlungeView.progress(partialTick);
+		if (plunge > 0) {
+			SUBMITTED.clear();
+			lensedCenter = null;
+			plunge(plunge, event.getProjectionMatrix(), partialTick);
+			return;
+		}
 		Vec3 camera = event.getCamera().getPosition();
 		Candidate target = null;
 		double best = 0;
@@ -95,9 +104,29 @@ public final class GravitationalLensing {
 		effect.setUniform("RadToScreen", radToScreen);
 		effect.setUniform("Aspect", (float) width / height);
 		effect.setUniform("Active", 1);
-		effect.process(event.getPartialTick().getGameTimeDeltaPartialTick(false));
+		effect.setUniform("Plunge", 0);
+		effect.process(partialTick);
 		Minecraft.getInstance().getMainRenderTarget().bindWrite(false);
 		lensedCenter = target.center();
+	}
+
+	/** Falling in: the hole is straight ahead, its shadow growing to fill the view (see {@link PlungeView}). */
+	private static void plunge(float progress, Matrix4f projection, float partialTick) {
+		PostChain effect = enabled() ? chain() : null;
+		if (effect == null)
+			return;
+		float radToScreen = projection.m11() / 2;
+		effect.setUniform("HoleX", 0.5f);
+		effect.setUniform("HoleY", 0.5f);
+		effect.setUniform("HoleDepth", 1);
+		effect.setUniform("RsScreen", PlungeView.shadowOnScreen(progress) / BlackHole.SHADOW_FACTOR);
+		effect.setUniform("RadToScreen", radToScreen);
+		effect.setUniform("Aspect", (float) width / height);
+		effect.setUniform("Active", 1);
+		effect.setUniform("Plunge", progress);
+		effect.process(partialTick);
+		Minecraft.getInstance().getMainRenderTarget().bindWrite(false);
+		PlungeView.setDrawnByShader(true);
 	}
 
 	/** Called when resources reload: rebuilds the effect so shader edits and resource packs take hold. */

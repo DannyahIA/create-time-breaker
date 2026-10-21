@@ -1,5 +1,7 @@
 package dev.timebreaker.content.core;
 
+import java.util.Locale;
+
 import dev.timebreaker.content.ring.Beam;
 
 /**
@@ -15,15 +17,22 @@ import dev.timebreaker.content.ring.Beam;
  *   <li>The beam feeds it. Feeding only beats evaporation above the critical mass √(K/feed), which makes
  *       the balance unstable: a hole has to be seeded above that mass to grow, and if the feed drops
  *       below what its mass needs, it shrinks ever faster until it evaporates.</li>
+ *   <li>In open air it also swallows the air around it. Bondi accretion grows as ρM², against Hawking's 1/M²,
+ *       so above {@link #BONDI_MASS} the air wins and the hole grows on its own until nothing can hold it.
+ *       Only a vacuum vessel stops that.</li>
  *   <li>Containment caps the mass it can hold. If the containment weakens below the mass for too long,
  *       the hole breaks free.</li>
  * </ul>
  */
 public class BlackHole {
 	/** Blocks of Schwarzschild radius per unit of mass. */
-	public static final float RS_PER_MASS = 0.2f;
+	public static final float RS_PER_MASS = 0.5f;
 	/** Hawking loss per tick is HAWKING_K / M². Tuned so a Day Zero beam needs a 0.1 mass seed. */
 	public static final float HAWKING_K = 1f / 60_000;
+	/** Where air accretion overtakes Hawking radiation: heavier holes in open air grow by themselves. */
+	public static final float BONDI_MASS = 0.5f;
+	/** Bondi accretion per tick in open air is BONDI_RATE · M², set so it matches evaporation at {@link #BONDI_MASS}. */
+	public static final float BONDI_RATE = HAWKING_K / (BONDI_MASS * BONDI_MASS * BONDI_MASS * BONDI_MASS);
 	/** A Day Zero beam feeds one unit of mass in 30 seconds. */
 	public static final int FEED_TICKS = 20 * 30;
 	/** Seeds start this far above the critical mass so they grow instead of evaporating. */
@@ -32,16 +41,52 @@ public class BlackHole {
 	public static final float MIN_MASS = 0.01f;
 	/** How long the containment can stay below the hole's mass before the hole breaks free. */
 	public static final int BREACH_TICKS = 40;
+	/** The temporal field reaches out to where clocks run this much slower than far away. */
+	public static final float FIELD_DILATION = 0.05f;
 
 	public static final float SHADOW_FACTOR = 2.598f;
 	public static final float PHOTON_SPHERE_FACTOR = 1.5f;
 	public static final float ISCO_FACTOR = 3;
+
+	public static final float OPEN_AIR = 1;
+	public static final float VACUUM = 0;
 
 	public enum Event {
 		NONE,
 		IGNITED,
 		EVAPORATED,
 		BREACH
+	}
+
+	/** Size classes, named after the real ones. A trip to Day Zero takes a stellar hole. */
+	public enum Tier {
+		MICRO(0),
+		PRIMORDIAL(0.25f),
+		STELLAR(1),
+		INTERMEDIATE(2.5f),
+		SUPERMASSIVE(4.5f);
+
+		public final float minMass;
+
+		Tier(float minMass) {
+			this.minMass = minMass;
+		}
+
+		public static Tier of(float mass) {
+			Tier tier = MICRO;
+			for (Tier candidate : values())
+				if (mass >= candidate.minMass)
+					tier = candidate;
+			return tier;
+		}
+
+		public int number() {
+			return ordinal() + 1;
+		}
+
+		public String langKey() {
+			return "gui.goggles.core.tier." + name().toLowerCase(Locale.ROOT);
+		}
 	}
 
 	private float mass;
@@ -53,6 +98,11 @@ public class BlackHole {
 
 	public static float evaporationRate(float mass) {
 		return mass <= 0 ? 0 : HAWKING_K / (mass * mass);
+	}
+
+	/** Bondi accretion, Ṁ ∝ ρM²: what the hole swallows of the gas around it. */
+	public static float accretionRate(float mass, float airDensity) {
+		return BONDI_RATE * airDensity * mass * mass;
 	}
 
 	/** Smallest mass the given feed can keep growing; anything lighter evaporates. */
@@ -69,12 +119,34 @@ public class BlackHole {
 		return RS_PER_MASS * mass;
 	}
 
+	/** Heaviest hole whose innermost stable orbit stays inside the given room: anything nearer gets torn in. */
+	public static float massFitting(float room) {
+		return Math.max(0, room) / (ISCO_FACTOR * RS_PER_MASS);
+	}
+
+	/**
+	 * Radius of the temporal field, where gravitational time dilation 1 - √(1 - r_s/r) reaches {@link #FIELD_DILATION}:
+	 * r = r_s / (2ε - ε²). It grows with the hole but stays about ten times wider.
+	 */
+	public static float fieldRadius(float mass) {
+		return schwarzschildRadius(mass) / (2 * FIELD_DILATION - FIELD_DILATION * FIELD_DILATION);
+	}
+
+	/**
+	 * Temperature of the inner edge of the disc relative to a stellar hole's. Discs around bigger holes are cooler,
+	 * T ∝ M^(-1/4), so small holes burn blue-white and big ones glow orange.
+	 */
+	public static float discHeat(float mass) {
+		return mass <= 0 ? 0 : (float) Math.pow(Tier.STELLAR.minMass / mass, 0.25);
+	}
+
 	/**
 	 * Advances the hole by one tick.
 	 *
-	 * @param capacity most mass the core's containment can hold right now
+	 * @param capacity   most mass the core's containment can hold right now
+	 * @param airDensity {@link #OPEN_AIR} or {@link #VACUUM}
 	 */
-	public Event tick(float beamEnergy, float capacity) {
+	public Event tick(float beamEnergy, float capacity, float airDensity) {
 		float feed = feedRate(beamEnergy);
 		if (mass <= 0) {
 			// A hole is only lit inside working containment, seeded just above what the beam can sustain.
@@ -92,10 +164,10 @@ public class BlackHole {
 		if (overload >= BREACH_TICKS)
 			return Event.BREACH;
 
-		mass += feed - evaporationRate(mass);
-		// The containment field turns away whatever mass it can't hold.
-		if (overload == 0)
-			mass = Math.min(mass, capacity);
+		mass += accretionRate(mass, airDensity) - evaporationRate(mass);
+		// The injector only feeds what the containment can hold, but nothing turns the air away.
+		if (mass < capacity)
+			mass = Math.min(capacity, mass + feed);
 		if (mass < MIN_MASS) {
 			mass = 0;
 			return Event.EVAPORATED;

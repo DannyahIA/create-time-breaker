@@ -3,6 +3,7 @@ package dev.timebreaker.content.travel;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -11,9 +12,12 @@ import com.simibubi.create.foundation.blockEntity.SmartBlockEntity;
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
 
 import dev.timebreaker.TBLang;
+import it.unimi.dsi.fastutil.longs.LongSets;
 import dev.timebreaker.content.core.BlackHole;
 import dev.timebreaker.content.core.Containment;
 import dev.timebreaker.content.core.FallingSingularity;
+import dev.timebreaker.content.core.Gravity;
+import dev.timebreaker.content.core.Vessel;
 import dev.timebreaker.content.ring.Beam;
 import dev.timebreaker.content.ring.ParticleInjectorBlockEntity;
 import dev.timebreaker.content.ring.RingLocator;
@@ -28,7 +32,9 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
@@ -38,15 +44,22 @@ import net.minecraft.world.phys.Vec3;
  * The core at the heart of a ring. With the ring's beam at level 1 or above and working containment around it,
  * collisions in the core light a micro black hole that the beam then feeds (see {@link BlackHole}). The hole is
  * what sends travellers to Day Zero: a trip takes {@link #TRIP_MASS} out of it.
+ *
+ * <p>The hole can grow as large as the emitters can hold and the room around it allows: its innermost stable orbit
+ * has to stay clear of the nearest emitter or vessel wall. Out in the open it swallows the air and pulls in
+ * whatever comes near (see {@link Gravity}); a sealed {@link Vessel} keeps it in vacuum and everyone outside safe.
  */
 public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHaveGoggleInformation {
-	/** Mass a trip to Day Zero takes out of the hole. One pair of emitters at 256 RPM holds exactly this much. */
-	public static final float TRIP_MASS = 1;
+	/** Mass a trip to Day Zero takes out of the hole: a stellar one. One pair of emitters at 128 RPM holds this much. */
+	public static final float TRIP_MASS = BlackHole.Tier.STELLAR.minMass;
 	private static final int CONTAINMENT_SCAN_INTERVAL = 10;
+	private static final int VESSEL_SCAN_INTERVAL = 40;
 	private static final int RING_SEARCH_INTERVAL = 40;
 
 	private final BlackHole hole = new BlackHole();
 	private Containment containment = Containment.NONE;
+	private Vessel vessel = Vessel.NONE;
+	private float capacity;
 	private boolean feeding;
 	private boolean inRing;
 	private Beam.Band band = Beam.Band.NONE;
@@ -58,10 +71,14 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 	private BlockPos injectorPos;
 	private int searchCooldown;
 	private int scanCooldown;
+	private int vesselCooldown;
+	private Vessel syncedVessel = Vessel.NONE;
 
-	// Client only: spin of the containment hoops and the disc, in degrees.
+	// Client only: spin of the hoops and the disc, in degrees, and the hoops' radius as they open up.
 	private float spin;
 	private float previousSpin;
+	private float field;
+	private float previousField;
 
 	public TemporalChamberBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
 		super(type, pos, state);
@@ -84,21 +101,30 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 			scanCooldown = CONTAINMENT_SCAN_INTERVAL;
 			containment = Containment.scan(level, worldPosition);
 		}
+		if (vesselCooldown-- <= 0) {
+			vesselCooldown = VESSEL_SCAN_INTERVAL;
+			vessel = Vessel.scan(level, worldPosition);
+		}
+		capacity = Math.min(containment.capacity(), BlackHole.massFitting(room()));
 
 		ParticleInjectorBlockEntity injector = findInjector();
 		float energy = injector == null ? 0 : injector.getBeamEnergy();
 		boolean wasOverloaded = hole.isOverloaded();
-		switch (hole.tick(energy, containment.capacity())) {
+		switch (hole.tick(energy, capacity, vessel.airDensity())) {
 			case IGNITED -> effects(SoundEvents.BEACON_ACTIVATE, 0.6f);
 			case EVAPORATED -> hawkingFlash();
 			case BREACH -> breach();
 			default -> {}
 		}
+		if (hole.getMass() > 0 && level instanceof ServerLevel serverLevel)
+			Gravity.pull(serverLevel, Vec3.atCenterOf(worldPosition), hole.getMass(), this::canReach);
 
 		Beam.Band nextBand = injector == null ? Beam.Band.NONE : injector.getBeamBand();
 		boolean nextFeeding = hole.getMass() > 0 && BlackHole.feedRate(energy) > 0;
 		boolean changed = Math.abs(hole.getMass() - syncedMass) >= 0.01f
-			|| containment.capacity() != syncedCapacity
+			|| capacity != syncedCapacity
+			|| vessel.state() != syncedVessel.state() || vessel.innerRadius() != syncedVessel.innerRadius()
+			|| !Objects.equals(vessel.leak(), syncedVessel.leak())
 			|| hole.isOverloaded() != wasOverloaded
 			|| nextFeeding != feeding || nextBand != band || (injector != null) != inRing;
 		feeding = nextFeeding;
@@ -106,6 +132,16 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 		inRing = injector != null;
 		if (changed)
 			sync();
+	}
+
+	/** Free space around the hole: up to the nearest emitter, or the vessel's wall. */
+	private float room() {
+		return Math.min(containment.room(), vessel.room());
+	}
+
+	/** Inside a sealed vessel the hole only gets at what is in there with it. */
+	private boolean canReach(Entity entity) {
+		return !vessel.sealed() || vessel.contains(BlockPos.containing(entity.getBoundingBox().getCenter()));
 	}
 
 	@Nullable
@@ -157,18 +193,30 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 	private void tickVisuals() {
 		previousSpin = spin;
 		spin = (spin + 2 + 6 * Math.min(3, hole.getMass())) % 360;
-		if (!feeding)
-			return;
+		previousField = field;
+		field += (BlackHole.fieldRadius(hole.getMass()) - field) * 0.05f;
 
-		// Portal particles start at position + velocity and drift back, so these stream into the hole.
 		RandomSource random = level.random;
 		Vec3 center = Vec3.atCenterOf(worldPosition);
-		for (int i = 0; i < 2; i++) {
-			Vec3 offset = new Vec3(random.nextGaussian(), random.nextGaussian() * 0.5, random.nextGaussian())
-				.normalize()
-				.scale(3 + random.nextFloat() * 3);
-			level.addParticle(ParticleTypes.PORTAL, center.x, center.y, center.z, offset.x, offset.y, offset.z);
+		float radius = BlackHole.schwarzschildRadius(hole.getMass());
+		if (feeding) {
+			// Portal particles start at position + velocity and drift back, so these stream into the hole.
+			for (int i = 0; i < 2; i++) {
+				Vec3 offset = randomDirection(random).scale(3 + radius * 3 + random.nextFloat() * 3);
+				level.addParticle(ParticleTypes.PORTAL, center.x, center.y, center.z, offset.x, offset.y, offset.z);
+			}
 		}
+		if (!vessel.sealed() && hole.getMass() >= BlackHole.BONDI_MASS / 2) {
+			// Air rushing in, the Bondi flow.
+			Vec3 offset = randomDirection(random).scale(2 + radius * 4);
+			Vec3 from = center.add(offset);
+			Vec3 velocity = offset.normalize().scale(-0.25);
+			level.addParticle(ParticleTypes.CLOUD, from.x, from.y, from.z, velocity.x, velocity.y, velocity.z);
+		}
+	}
+
+	private static Vec3 randomDirection(RandomSource random) {
+		return new Vec3(random.nextGaussian(), random.nextGaussian() * 0.5, random.nextGaussian()).normalize();
 	}
 
 	public boolean canSendTraveller() {
@@ -187,7 +235,25 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 	}
 
 	public float getCapacity() {
-		return containment.capacity();
+		return capacity;
+	}
+
+	public Containment getContainment() {
+		return containment;
+	}
+
+	public Vessel getVessel() {
+		return vessel;
+	}
+
+	/** Radius of the temporal field the hoops mark out, as it opens up. Client only. */
+	public float getFieldRadius(float partialTicks) {
+		return Mth.lerp(partialTicks, previousField, field);
+	}
+
+	/** Space the disc can spread into before it would show through the walls. */
+	public float getDiscLimit() {
+		return room() - 0.3f;
 	}
 
 	public boolean isInRing() {
@@ -208,14 +274,15 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 
 	private void sync() {
 		syncedMass = hole.getMass();
-		syncedCapacity = containment.capacity();
+		syncedCapacity = capacity;
+		syncedVessel = vessel;
 		sendData();
 		setChanged();
 	}
 
 	@Override
 	protected AABB createRenderBoundingBox() {
-		return new AABB(worldPosition).inflate(5);
+		return new AABB(worldPosition).inflate(Math.max(5, BlackHole.fieldRadius(hole.getMass()) + 2));
 	}
 
 	@Override
@@ -226,10 +293,21 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 		tag.putBoolean("Feeding", feeding);
 		tag.putBoolean("InRing", inRing);
 		tag.putString("Band", band.name());
+		tag.putFloat("Capacity", capacity);
 		CompoundTag strengths = new CompoundTag();
-		for (Direction side : Direction.values())
+		CompoundTag distances = new CompoundTag();
+		for (Direction side : Direction.values()) {
 			strengths.putFloat(side.getName(), containment.strength(side));
+			distances.putInt(side.getName(), containment.distance(side));
+		}
 		tag.put("Containment", strengths);
+		tag.put("Distances", distances);
+		CompoundTag shell = new CompoundTag();
+		shell.putString("State", vessel.state().name());
+		shell.putFloat("InnerRadius", vessel.innerRadius());
+		if (vessel.leak() != null)
+			shell.putLong("Leak", vessel.leak().asLong());
+		tag.put("Vessel", shell);
 	}
 
 	@Override
@@ -243,12 +321,31 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 		} catch (IllegalArgumentException e) {
 			band = Beam.Band.NONE;
 		}
+		capacity = tag.getFloat("Capacity");
 		CompoundTag strengths = tag.getCompound("Containment");
-		Map<Direction, Float> loaded = new EnumMap<>(Direction.class);
-		for (Direction side : Direction.values())
+		CompoundTag distances = tag.getCompound("Distances");
+		Map<Direction, Float> loadedStrengths = new EnumMap<>(Direction.class);
+		Map<Direction, Integer> loadedDistances = new EnumMap<>(Direction.class);
+		for (Direction side : Direction.values()) {
 			if (strengths.getFloat(side.getName()) > 0)
-				loaded.put(side, strengths.getFloat(side.getName()));
-		containment = new Containment(loaded);
+				loadedStrengths.put(side, strengths.getFloat(side.getName()));
+			if (distances.getInt(side.getName()) > 0)
+				loadedDistances.put(side, distances.getInt(side.getName()));
+		}
+		containment = new Containment(loadedStrengths, loadedDistances);
+		if (!clientPacket)
+			return;
+		// What the goggles and the renderer need; the server scans the vessel again on its own.
+		CompoundTag shell = tag.getCompound("Vessel");
+		Vessel.State state;
+		try {
+			state = Vessel.State.valueOf(shell.getString("State"));
+		} catch (IllegalArgumentException e) {
+			state = Vessel.State.NONE;
+		}
+		vessel = new Vessel(state, shell.getFloat("InnerRadius"), LongSets.EMPTY_SET,
+			shell.contains("Leak") ? BlockPos.of(shell.getLong("Leak")) : null);
+		invalidateRenderBoundingBox();
 	}
 
 	@Override
@@ -261,8 +358,8 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 	}
 
 	private void addContainmentTooltip(List<Component> tooltip) {
-		float capacity = containment.capacity();
-		if (capacity <= 0) {
+		addVesselTooltip(tooltip);
+		if (containment.capacity() <= 0) {
 			TBLang.translate("gui.goggles.core.no_containment")
 				.style(ChatFormatting.GOLD)
 				.forGoggles(tooltip, 1);
@@ -271,6 +368,10 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 		TBLang.translate("gui.goggles.core.containment", format(capacity))
 			.style(ChatFormatting.AQUA)
 			.forGoggles(tooltip, 1);
+		if (capacity < containment.capacity())
+			TBLang.translate("gui.goggles.core.cramped", format(room()))
+				.style(ChatFormatting.GOLD)
+				.forGoggles(tooltip, 1);
 		for (Direction.Axis axis : Direction.Axis.values()) {
 			float positive = containment.strength(Direction.fromAxisAndDirection(axis, Direction.AxisDirection.POSITIVE));
 			float negative = containment.strength(Direction.fromAxisAndDirection(axis, Direction.AxisDirection.NEGATIVE));
@@ -278,6 +379,24 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 				continue;
 			TBLang.translate("gui.goggles.core.axis", axis.getName().toUpperCase(), Math.round(negative), Math.round(positive))
 				.style(positive == negative ? ChatFormatting.GRAY : ChatFormatting.GOLD)
+				.forGoggles(tooltip, 1);
+		}
+	}
+
+	private void addVesselTooltip(List<Component> tooltip) {
+		switch (vessel.state()) {
+			case SEALED -> TBLang.translate("gui.goggles.core.vessel.sealed", format(vessel.innerRadius()))
+				.style(ChatFormatting.AQUA)
+				.forGoggles(tooltip, 1);
+			case LEAKING -> {
+				BlockPos leak = vessel.leak();
+				(leak == null ? TBLang.translate("gui.goggles.core.vessel.open")
+					: TBLang.translate("gui.goggles.core.vessel.leaking", leak.getX(), leak.getY(), leak.getZ()))
+					.style(ChatFormatting.GOLD)
+					.forGoggles(tooltip, 1);
+			}
+			case NONE -> TBLang.translate("gui.goggles.core.vessel.none", format(BlackHole.BONDI_MASS))
+				.style(ChatFormatting.GRAY)
 				.forGoggles(tooltip, 1);
 		}
 	}
@@ -293,13 +412,23 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 		}
 
 		float radius = BlackHole.schwarzschildRadius(mass);
-		TBLang.translate("gui.goggles.core.hole", format(mass), format(containment.capacity()))
+		BlackHole.Tier tier = BlackHole.Tier.of(mass);
+		TBLang.translate("gui.goggles.core.tier", tier.number(), TBLang.translate(tier.langKey()).component())
+			.style(ChatFormatting.LIGHT_PURPLE)
+			.forGoggles(tooltip, 1);
+		TBLang.translate("gui.goggles.core.hole", format(mass), format(capacity))
 			.style(ChatFormatting.LIGHT_PURPLE)
 			.forGoggles(tooltip, 1);
 		TBLang.translate("gui.goggles.core.radius", format(radius), format(radius * BlackHole.SHADOW_FACTOR))
 			.style(ChatFormatting.GRAY)
 			.forGoggles(tooltip, 1);
+		if (capacity > 0)
+			TBLang.translate("gui.goggles.core.field", format(BlackHole.fieldRadius(mass)))
+				.style(ChatFormatting.GRAY)
+				.forGoggles(tooltip, 1);
 
+		if (!vessel.sealed() && mass >= BlackHole.BONDI_MASS)
+			TBLang.translate("gui.goggles.core.accreting").style(ChatFormatting.RED).forGoggles(tooltip, 1);
 		if (hole.isOverloaded())
 			TBLang.translate("gui.goggles.core.overload").style(ChatFormatting.RED).forGoggles(tooltip, 1);
 		else if (!feeding)
