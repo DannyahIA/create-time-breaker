@@ -23,7 +23,7 @@ PT_BR = {
         'Feche o laço num só nível. Um anel precisa de pelo menos 12 peças, e pode ser tão redondo quanto você quiser',
         'Toda curva precisa de um Dipolo a no máximo duas peças. Encapsule um tubo com ele para curvar o feixe',
         'Encapsule tubos com Quadrupolos para focar o feixe. Sem um pelo menos a cada 12 peças, ele se espalha nas paredes',
-        'Cavidades de RF aceleram o feixe com força rotacional vinda de um eixo vertical',
+        'Cavidades de RF aceleram o feixe com força rotacional. De pé recebem um eixo por cima ou por baixo; deitadas, pelo lado',
         'Todas as cavidades de um anel precisam girar na mesma velocidade e no mesmo sentido, ou o feixe sai de fase',
         'Um Injetor de Partículas virado para o anel o controla. Olhe para ele com os Óculos para conferir o anel',
         'Um sinal de redstone no injetor liga o feixe',

@@ -1,7 +1,9 @@
 package dev.timebreaker.content.ring;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Predicate;
 
 import dev.timebreaker.content.ring.BeamConductor.Element;
@@ -173,7 +175,31 @@ public final class RingScanner {
 		float totalField = Math.max(0, aligned - opposed) * phaseSync;
 
 		return new RingScan(RingScan.Status.CLOSED, segments, diameter(segments), fields.size(), totalField,
-			phaseSync, reversed, null);
+			phaseSync, reversed, null, recoveryCavities(segments, elements), lightPorts(level, segments, elements));
+	}
+
+	private static List<BlockPos> recoveryCavities(List<BlockPos> segments, List<Element> elements) {
+		List<BlockPos> found = new ArrayList<>();
+		for (int i = 0; i < segments.size(); i++)
+			if (elements.get(i) == Element.RECOVERY_CAVITY)
+				found.add(segments.get(i));
+		return found;
+	}
+
+	/** Light ports on the dipoles, off to the side of the ring and facing away from their dipole. */
+	private static List<BlockPos> lightPorts(BlockGetter level, List<BlockPos> segments, List<Element> elements) {
+		Set<BlockPos> ring = new HashSet<>(segments);
+		List<BlockPos> found = new ArrayList<>();
+		for (int i = 0; i < segments.size(); i++) {
+			if (elements.get(i) != Element.DIPOLE)
+				continue;
+			for (Direction side : Direction.Plane.HORIZONTAL) {
+				BlockPos port = segments.get(i).relative(side);
+				if (!ring.contains(port) && LightPortBlock.opensAway(level.getBlockState(port), side))
+					found.add(port);
+			}
+		}
+		return found;
 	}
 
 	private static int diameter(List<BlockPos> segments) {

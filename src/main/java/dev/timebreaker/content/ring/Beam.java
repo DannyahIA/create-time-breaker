@@ -10,6 +10,12 @@ package dev.timebreaker.content.ring;
  * <p>Between {@link #UNSTABLE} and {@link #DAY_ZERO} the beam has to keep accelerating. If it stalls
  * there for {@link #QUENCH_TICKS} while still being injected, containment fails and the beam quenches.
  * Cutting the injection dumps the beam safely instead.
+ *
+ * <p>Recovery cavities run 180° out of phase and take energy back out of the beam, as in an energy recovery linac.
+ * When they and the radiation take more than the RF cavities give, a black hole held in the ring's core can make up
+ * the difference: mass going through a wormhole passes from one mouth to the other, so the hole's mass flows into the
+ * beam through the mouth it carries, as fast as the light ports can shed the extra synchrotron light. That is how a
+ * hole is drained: with the RF turned down, the beam lives on the hole until there is nothing left of it.
  */
 public class Beam {
 	public static final float REWIND = 1500;
@@ -30,6 +36,11 @@ public class Beam {
 	/** Minimum gain per tick that counts as still accelerating inside the unstable zone. */
 	public static final float MIN_UNSTABLE_GAIN = 0.5f;
 	public static final int QUENCH_TICKS = 100;
+	/** Beam energy one unit of a black hole's mass turns into when it is drained through the wormhole. */
+	public static final float MASS_ENERGY = 675;
+	/** Energy per tick a ring can shed as synchrotron light with no ports, and each light port adds. */
+	public static final float BASE_SHED = 0.02f;
+	public static final float PORT_SHED = 0.3f;
 	/** Fraction of the energy a beam dump removes per tick, on top of radiation loss. */
 	public static final float DUMP_RATE = 0.05f;
 	public static final int MIN_REWIND_REACH = 20 * 30;
@@ -50,6 +61,9 @@ public class Beam {
 
 	private float energy;
 	private int instability;
+	// What the last tick exchanged: energy the recovery cavities took out, and energy a draining hole put in.
+	private float recovered;
+	private float supplied;
 
 	/** How much slower the beam's protons age: γ = 1 + K/mc², for kinetic energy K. Level 1 is about 2.6, Day Zero 8.5. */
 	public static float lorentzFactor(float energy) {
@@ -77,6 +91,11 @@ public class Beam {
 	/** Usable field a ring of this diameter needs to push its beam through the unstable zone to Day Zero. */
 	public static float fieldToCrossUnstableZone(int diameter) {
 		return (MIN_UNSTABLE_GAIN + RADIATION_LOSS * DAY_ZERO * DAY_ZERO / diameter) / ACCELERATION_PER_FIELD;
+	}
+
+	/** Most energy per tick a ring with this many light ports can take from a draining hole. */
+	public static float shedLimit(int ports) {
+		return BASE_SHED + PORT_SHED * ports;
 	}
 
 	/** Most usable field a ring with this many pieces can take, however many cavities it has. */
@@ -124,6 +143,20 @@ public class Beam {
 	 * @return true if the beam quenched this tick
 	 */
 	public boolean tick(float effectiveField, int diameter, boolean injecting) {
+		return tick(effectiveField, diameter, injecting, 0, 0);
+	}
+
+	/**
+	 * Advances the beam by one tick, with recovery cavities on the ring and maybe a hole to drain.
+	 *
+	 * @param recoveryDemand energy per tick the recovery cavities try to take out
+	 * @param supplyLimit    most energy per tick a held hole can pour in through the wormhole: what the light ports
+	 *                       can shed, and never more than the hole has left; 0 with no hole
+	 * @return true if the beam quenched this tick
+	 */
+	public boolean tick(float effectiveField, int diameter, boolean injecting, float recoveryDemand, float supplyLimit) {
+		recovered = 0;
+		supplied = 0;
 		if (diameter <= 0) {
 			// Losing the ring under a high-energy beam is violent; a weak beam just fizzles out.
 			boolean quench = energy >= UNSTABLE;
@@ -140,10 +173,17 @@ public class Beam {
 			return false;
 		}
 
-		float net = effectiveField * ACCELERATION_PER_FIELD - loss;
+		float gain = effectiveField * ACCELERATION_PER_FIELD;
+		// Whatever the recovery cavities and the radiation take beyond what the RF gives, a held hole makes up.
+		float shortfall = recoveryDemand + loss - gain;
+		if (shortfall > 0 && energy > 0)
+			supplied = Math.min(shortfall, supplyLimit);
+		recovered = Math.max(0, Math.min(recoveryDemand, energy + gain + supplied - loss));
+		float net = gain + supplied - loss - recovered;
 		energy = Math.max(0, energy + net);
 
-		if (getBand() != Band.UNSTABLE)
+		// A beam slowed on purpose, or held up by a draining hole, isn't stalling.
+		if (getBand() != Band.UNSTABLE || recovered > 0 || supplied > 0)
 			instability = 0;
 		else if (net < MIN_UNSTABLE_GAIN)
 			instability++;
@@ -159,6 +199,18 @@ public class Beam {
 	public void reset() {
 		energy = 0;
 		instability = 0;
+		recovered = 0;
+		supplied = 0;
+	}
+
+	/** Energy the recovery cavities took out on the last tick. */
+	public float getRecovered() {
+		return recovered;
+	}
+
+	/** Energy a draining hole poured in through the wormhole on the last tick. */
+	public float getSupplied() {
+		return supplied;
 	}
 
 	public float getEnergy() {

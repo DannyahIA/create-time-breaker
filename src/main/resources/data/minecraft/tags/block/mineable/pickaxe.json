@@ -9,6 +9,8 @@
     "timebreaker:temporal_chamber",
     "timebreaker:containment_emitter",
     "timebreaker:containment_glass",
-    "timebreaker:field_regulator"
+    "timebreaker:field_regulator",
+    "timebreaker:recovery_cavity",
+    "timebreaker:light_port"
   ]
 }

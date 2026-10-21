@@ -1,19 +1,17 @@
 {
   "multipart": [
     {
-      "when": {
-        "north": "true"
-      },
       "apply": {
-        "model": "timebreaker:block/dipole/side_open"
+        "model": "timebreaker:block/dipole/body"
       }
     },
     {
       "when": {
-        "north": "false"
+        "north": "true"
       },
       "apply": {
-        "model": "timebreaker:block/dipole/side_closed"
+        "model": "timebreaker:block/dipole/side_open",
+        "x": 90
       }
     },
     {
@@ -22,15 +20,7 @@
       },
       "apply": {
         "model": "timebreaker:block/dipole/side_open",
-        "y": 90
-      }
-    },
-    {
-      "when": {
-        "east": "false"
-      },
-      "apply": {
-        "model": "timebreaker:block/dipole/side_closed",
+        "x": 90,
         "y": 90
       }
     },
@@ -40,15 +30,7 @@
       },
       "apply": {
         "model": "timebreaker:block/dipole/side_open",
-        "y": 180
-      }
-    },
-    {
-      "when": {
-        "south": "false"
-      },
-      "apply": {
-        "model": "timebreaker:block/dipole/side_closed",
+        "x": 90,
         "y": 180
       }
     },
@@ -58,15 +40,7 @@
       },
       "apply": {
         "model": "timebreaker:block/dipole/side_open",
-        "y": 270
-      }
-    },
-    {
-      "when": {
-        "west": "false"
-      },
-      "apply": {
-        "model": "timebreaker:block/dipole/side_closed",
+        "x": 90,
         "y": 270
       }
     },
@@ -75,17 +49,7 @@
         "up": "true"
       },
       "apply": {
-        "model": "timebreaker:block/dipole/side_open",
-        "x": 270
-      }
-    },
-    {
-      "when": {
-        "up": "false"
-      },
-      "apply": {
-        "model": "timebreaker:block/dipole/side_closed",
-        "x": 270
+        "model": "timebreaker:block/dipole/side_open"
       }
     },
     {
@@ -94,16 +58,7 @@
       },
       "apply": {
         "model": "timebreaker:block/dipole/side_open",
-        "x": 90
-      }
-    },
-    {
-      "when": {
-        "down": "false"
-      },
-      "apply": {
-        "model": "timebreaker:block/dipole/side_closed",
-        "x": 90
+        "x": 180
       }
     }
   ]

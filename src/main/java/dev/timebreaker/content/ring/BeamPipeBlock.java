@@ -42,9 +42,9 @@ import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
- * Glass pipe the beam runs through. Like Create's fluid pipes it connects to every neighbouring
+ * Steel vacuum pipe the beam runs through, slotted so it shows. Like Create's fluid pipes it connects to every neighbouring
  * piece of the ring, turns corners on its own, and a loose end stays open in a straight line.
- * Using a dipole, quadrupole or RF cavity on a pipe encases it.
+ * Using a dipole, quadrupole or cavity on a pipe encases it.
  */
 public class BeamPipeBlock extends Block implements BeamConductor, IWrenchable {
 	public static final Map<Direction, BooleanProperty> SIDES = PipeBlock.PROPERTY_BY_DIRECTION;
@@ -63,7 +63,7 @@ public class BeamPipeBlock extends Block implements BeamConductor, IWrenchable {
 		ARMS.put(Direction.UP, Block.box(4, 12, 4, 12, 16, 12));
 	}
 
-	/** Which model a pipe uses: the glass window when it runs straight, Create's elbow pieces otherwise. */
+	/** Which model a pipe uses: the slotted tube when it runs straight, a junction box with an arm per opening otherwise. */
 	public enum Shape implements StringRepresentable {
 		X, Y, Z, BENT;
 
@@ -195,7 +195,7 @@ public class BeamPipeBlock extends Block implements BeamConductor, IWrenchable {
 		if (player.isShiftKeyDown() || !player.mayBuild())
 			return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
 
-		BlockState encased = encasedState(stack, state);
+		BlockState encased = encasedState(stack, state, hitResult.getDirection());
 		if (encased != null) {
 			if (!level.isClientSide) {
 				level.setBlockAndUpdate(pos, encased);
@@ -216,10 +216,16 @@ public class BeamPipeBlock extends Block implements BeamConductor, IWrenchable {
 
 	/**
 	 * The encased version of this pipe for the held item, or null if the item can't encase it.
-	 * Dipoles take any pipe and keep its openings; quadrupoles and RF cavities need a straight horizontal run.
+	 * Dipoles take any pipe and keep its openings; quadrupoles and cavities need a straight horizontal run.
+	 * A cavity put on from the side lies on its side, its shaft across the beam.
 	 */
 	@Nullable
 	public static BlockState encasedState(ItemStack stack, BlockState pipe) {
+		return encasedState(stack, pipe, Direction.UP);
+	}
+
+	@Nullable
+	public static BlockState encasedState(ItemStack stack, BlockState pipe, Direction clickedFace) {
 		List<Direction> sides = BeamConductor.openSides(pipe);
 		if (TBBlocks.DIPOLE.isIn(stack))
 			return withSides(TBBlocks.DIPOLE.getDefaultState(), sides);
@@ -230,7 +236,9 @@ public class BeamPipeBlock extends Block implements BeamConductor, IWrenchable {
 		if (TBBlocks.QUADRUPOLE.isIn(stack))
 			return TBBlocks.QUADRUPOLE.getDefaultState().setValue(EncasedBeamPipeBlock.AXIS, axis);
 		if (TBBlocks.RF_CAVITY.isIn(stack))
-			return TBBlocks.RF_CAVITY.getDefaultState().setValue(RFCavityBlock.BEAM_AXIS, axis);
+			return TBBlocks.RF_CAVITY.get().encasing(axis, clickedFace);
+		if (TBBlocks.RECOVERY_CAVITY.isIn(stack))
+			return TBBlocks.RECOVERY_CAVITY.get().encasing(axis, clickedFace);
 		return null;
 	}
 

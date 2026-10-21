@@ -1,6 +1,22 @@
 {
   "variants": {
-    "axis=z": { "model": "timebreaker:block/rf_cavity" },
-    "axis=x": { "model": "timebreaker:block/rf_cavity", "y": 90 }
+    "axis=z,sideways=false": {
+      "model": "timebreaker:block/rf_cavity",
+      "x": 90
+    },
+    "axis=z,sideways=true": {
+      "model": "timebreaker:block/rf_cavity_sideways",
+      "x": 90
+    },
+    "axis=x,sideways=false": {
+      "model": "timebreaker:block/rf_cavity",
+      "x": 90,
+      "y": 90
+    },
+    "axis=x,sideways=true": {
+      "model": "timebreaker:block/rf_cavity_sideways",
+      "x": 90,
+      "y": 90
+    }
   }
 }

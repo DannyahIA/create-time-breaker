@@ -2,12 +2,10 @@
   "multipart": [
     {
       "when": {
-        "shape": "x"
+        "shape": "y"
       },
       "apply": {
-        "model": "timebreaker:block/beam_pipe_window",
-        "x": 90,
-        "y": 90
+        "model": "timebreaker:block/beam_pipe/straight"
       }
     },
     {
@@ -15,16 +13,18 @@
         "shape": "z"
       },
       "apply": {
-        "model": "timebreaker:block/beam_pipe_window",
+        "model": "timebreaker:block/beam_pipe/straight",
         "x": 90
       }
     },
     {
       "when": {
-        "shape": "y"
+        "shape": "x"
       },
       "apply": {
-        "model": "timebreaker:block/beam_pipe_window"
+        "model": "timebreaker:block/beam_pipe/straight",
+        "x": 90,
+        "y": 90
       }
     },
     {
@@ -32,7 +32,7 @@
         "shape": "bent"
       },
       "apply": {
-        "model": "create:block/fluid_pipe/casing"
+        "model": "timebreaker:block/beam_pipe/node"
       }
     },
     {
@@ -41,7 +41,8 @@
         "north": "true"
       },
       "apply": {
-        "model": "create:block/fluid_pipe/connection/north"
+        "model": "timebreaker:block/beam_pipe/arm",
+        "x": 90
       }
     },
     {
@@ -50,7 +51,9 @@
         "east": "true"
       },
       "apply": {
-        "model": "create:block/fluid_pipe/connection/east"
+        "model": "timebreaker:block/beam_pipe/arm",
+        "x": 90,
+        "y": 90
       }
     },
     {
@@ -59,7 +62,9 @@
         "south": "true"
       },
       "apply": {
-        "model": "create:block/fluid_pipe/connection/south"
+        "model": "timebreaker:block/beam_pipe/arm",
+        "x": 90,
+        "y": 180
       }
     },
     {
@@ -68,7 +73,9 @@
         "west": "true"
       },
       "apply": {
-        "model": "create:block/fluid_pipe/connection/west"
+        "model": "timebreaker:block/beam_pipe/arm",
+        "x": 90,
+        "y": 270
       }
     },
     {
@@ -77,7 +84,7 @@
         "up": "true"
       },
       "apply": {
-        "model": "create:block/fluid_pipe/connection/up"
+        "model": "timebreaker:block/beam_pipe/arm"
       }
     },
     {
@@ -86,7 +93,8 @@
         "down": "true"
       },
       "apply": {
-        "model": "create:block/fluid_pipe/connection/down"
+        "model": "timebreaker:block/beam_pipe/arm",
+        "x": 180
       }
     }
   ]

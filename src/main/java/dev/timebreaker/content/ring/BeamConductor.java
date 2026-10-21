@@ -11,14 +11,16 @@ import net.minecraft.world.level.block.state.BlockState;
 public interface BeamConductor {
 
 	enum Element {
-		/** Glass pipe that connects to its neighbours like Create's fluid pipes. */
+		/** Vacuum pipe that connects to its neighbours like Create's fluid pipes. */
 		PIPE,
 		/** Bending magnet. Every bend in the ring needs one close by. */
 		DIPOLE,
 		/** Focuses the beam. Long runs without one let it spread into the pipe walls. */
 		QUADRUPOLE,
 		/** Accelerates the beam with rotational force. */
-		RF_CAVITY
+		RF_CAVITY,
+		/** Takes energy back out of the beam as rotational force. */
+		RECOVERY_CAVITY
 	}
 
 	/** The sides the beam can enter or leave through. */

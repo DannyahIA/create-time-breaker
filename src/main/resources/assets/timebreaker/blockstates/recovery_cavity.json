@@ -1,0 +1,22 @@
+{
+  "variants": {
+    "axis=z,sideways=false": {
+      "model": "timebreaker:block/recovery_cavity",
+      "x": 90
+    },
+    "axis=z,sideways=true": {
+      "model": "timebreaker:block/recovery_cavity_sideways",
+      "x": 90
+    },
+    "axis=x,sideways=false": {
+      "model": "timebreaker:block/recovery_cavity",
+      "x": 90,
+      "y": 90
+    },
+    "axis=x,sideways=true": {
+      "model": "timebreaker:block/recovery_cavity_sideways",
+      "x": 90,
+      "y": 90
+    }
+  }
+}

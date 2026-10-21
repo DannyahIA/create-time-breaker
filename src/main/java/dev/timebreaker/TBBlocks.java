@@ -15,7 +15,10 @@ import dev.timebreaker.content.ring.BeamPipeBlock;
 import dev.timebreaker.content.ring.DipoleBlock;
 import dev.timebreaker.content.ring.EncasedBeamPipeBlock;
 import dev.timebreaker.content.ring.ParticleInjectorBlock;
+import dev.timebreaker.content.ring.LightPortBlock;
 import dev.timebreaker.content.ring.RFCavityBlock;
+import dev.timebreaker.content.ring.RecoveryCavityBlock;
+import dev.timebreaker.content.ring.RecoveryCavityBlockEntity;
 import dev.timebreaker.content.travel.TemporalChamberBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.material.MapColor;
@@ -59,6 +62,26 @@ public class TBBlocks {
 			.properties(p -> p.mapColor(MapColor.TERRACOTTA_YELLOW)
 				.noOcclusion())
 			.onRegister(block -> BlockStressValues.IMPACTS.register(block, () -> RF_CAVITY_IMPACT))
+			.item()
+			.build()
+			.register();
+
+	public static final BlockEntry<RecoveryCavityBlock> RECOVERY_CAVITY =
+		REGISTRATE.block("recovery_cavity", RecoveryCavityBlock::new)
+			.initialProperties(SharedProperties::softMetal)
+			.properties(p -> p.mapColor(MapColor.COLOR_CYAN)
+				.noOcclusion())
+			.onRegister(block -> BlockStressValues.CAPACITIES.register(block, () -> RecoveryCavityBlockEntity.CAPACITY_PER_RPM))
+			.item()
+			.build()
+			.register();
+
+	public static final BlockEntry<LightPortBlock> LIGHT_PORT =
+		REGISTRATE.block("light_port", LightPortBlock::new)
+			.initialProperties(SharedProperties::copperMetal)
+			.properties(p -> p.mapColor(MapColor.COLOR_ORANGE)
+				.noOcclusion()
+				.lightLevel(state -> 4))
 			.item()
 			.build()
 			.register();

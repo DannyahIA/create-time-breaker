@@ -1,13 +1,195 @@
 {
-  "parent": "minecraft:block/cube",
-  "render_type": "minecraft:cutout",
-  "textures": {
-    "particle": "create:block/brass_casing",
-    "north": "create:block/brass_gearbox",
-    "south": "create:block/refined_radiance_casing",
-    "east": "create:block/brass_casing",
-    "west": "create:block/brass_casing",
-    "up": "create:block/brass_casing",
-    "down": "create:block/brass_casing"
+ "parent": "minecraft:block/block",
+ "render_type": "minecraft:cutout",
+ "textures": {
+  "particle": "timebreaker:block/accel/andesite",
+  "andesite": "timebreaker:block/accel/andesite",
+  "andesite_casing": "timebreaker:block/accel/andesite_casing",
+  "copper": "timebreaker:block/accel/copper",
+  "brass": "timebreaker:block/accel/brass",
+  "lens": "timebreaker:block/accel/lens"
+ },
+ "elements": [
+  {
+   "from": [
+    5,
+    5,
+    0
+   ],
+   "to": [
+    11,
+    11,
+    1
+   ],
+   "faces": {
+    "south": {
+     "texture": "#andesite"
+    },
+    "east": {
+     "texture": "#andesite"
+    },
+    "west": {
+     "texture": "#andesite"
+    },
+    "up": {
+     "texture": "#andesite"
+    },
+    "down": {
+     "texture": "#andesite"
+    }
+   }
+  },
+  {
+   "from": [
+    1,
+    1,
+    1
+   ],
+   "to": [
+    15,
+    15,
+    8
+   ],
+   "faces": {
+    "north": {
+     "texture": "#andesite_casing"
+    },
+    "south": {
+     "texture": "#andesite_casing"
+    },
+    "east": {
+     "texture": "#andesite_casing"
+    },
+    "west": {
+     "texture": "#andesite_casing"
+    },
+    "up": {
+     "texture": "#andesite_casing"
+    },
+    "down": {
+     "texture": "#andesite_casing"
+    }
+   }
+  },
+  {
+   "from": [
+    4,
+    4,
+    8
+   ],
+   "to": [
+    12,
+    12,
+    13
+   ],
+   "faces": {
+    "north": {
+     "texture": "#copper"
+    },
+    "south": {
+     "texture": "#copper"
+    },
+    "east": {
+     "texture": "#copper"
+    },
+    "west": {
+     "texture": "#copper"
+    },
+    "up": {
+     "texture": "#copper"
+    },
+    "down": {
+     "texture": "#copper"
+    }
+   }
+  },
+  {
+   "from": [
+    3,
+    3,
+    13
+   ],
+   "to": [
+    13,
+    13,
+    15
+   ],
+   "faces": {
+    "north": {
+     "texture": "#brass"
+    },
+    "south": {
+     "texture": "#brass"
+    },
+    "east": {
+     "texture": "#brass"
+    },
+    "west": {
+     "texture": "#brass"
+    },
+    "up": {
+     "texture": "#brass"
+    },
+    "down": {
+     "texture": "#brass"
+    }
+   }
+  },
+  {
+   "from": [
+    5,
+    5,
+    15
+   ],
+   "to": [
+    11,
+    11,
+    16
+   ],
+   "faces": {
+    "north": {
+     "texture": "#lens",
+     "neoforge_data": {
+      "block_light": 15,
+      "sky_light": 15
+     }
+    },
+    "south": {
+     "texture": "#lens",
+     "neoforge_data": {
+      "block_light": 15,
+      "sky_light": 15
+     }
+    },
+    "east": {
+     "texture": "#lens",
+     "neoforge_data": {
+      "block_light": 15,
+      "sky_light": 15
+     }
+    },
+    "west": {
+     "texture": "#lens",
+     "neoforge_data": {
+      "block_light": 15,
+      "sky_light": 15
+     }
+    },
+    "up": {
+     "texture": "#lens",
+     "neoforge_data": {
+      "block_light": 15,
+      "sky_light": 15
+     }
+    },
+    "down": {
+     "texture": "#lens",
+     "neoforge_data": {
+      "block_light": 15,
+      "sky_light": 15
+     }
+    }
+   }
   }
+ ]
 }

@@ -14,9 +14,12 @@ import net.minecraft.core.BlockPos;
  * @param phaseSync       slowest cavity speed over the fastest, 1 when all cavities spin at the same RPM
  * @param reversedCavities cavities spinning against the rest, which push the beam backwards
  * @param problem         the position where the ring breaks the rules, when there is one to point at
+ * @param recoveryCavities recovery cavities on the ring
+ * @param ports            light ports on the ring's dipoles, facing away from them
  */
 public record RingScan(Status status, List<BlockPos> segments, int diameter, int cavityCount, float totalField,
-					   float phaseSync, int reversedCavities, @Nullable BlockPos problem) {
+					   float phaseSync, int reversedCavities, @Nullable BlockPos problem, List<BlockPos> recoveryCavities,
+					   List<BlockPos> ports) {
 
 	public enum Status {
 		NO_RING,
@@ -36,7 +39,7 @@ public record RingScan(Status status, List<BlockPos> segments, int diameter, int
 	}
 
 	public static RingScan failure(Status status, @Nullable BlockPos problem) {
-		return new RingScan(status, List.of(), 0, 0, 0, 0, 0, problem);
+		return new RingScan(status, List.of(), 0, 0, 0, 0, 0, problem, List.of(), List.of());
 	}
 
 	public boolean isPowered() {

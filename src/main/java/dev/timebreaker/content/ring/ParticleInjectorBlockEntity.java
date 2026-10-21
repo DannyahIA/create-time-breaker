@@ -1,5 +1,6 @@
 package dev.timebreaker.content.ring;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
@@ -67,6 +68,13 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 	@Nullable
 	private BlockPos corePos;
 	private boolean wormhole;
+	// Recovery cavities on the ring (server only) and light ports on its dipoles. While a hole drains, how much of
+	// what the ports can shed is pouring out of them, from 0 to 1.
+	private List<BlockPos> recoveryCavities = List.of();
+	private int recoveryCount;
+	private List<BlockPos> ports = List.of();
+	private boolean draining;
+	private float shedFraction;
 
 	@Nullable
 	private List<Vec3> smoothBeamPath;
@@ -114,11 +122,51 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 		injecting = level.hasNeighborSignal(worldPosition);
 		Beam.Band bandBefore = beam.getBand();
 		int ringDiameter = status == RingScan.Status.CLOSED ? diameter : 0;
-		boolean quenched = beam.tick(Beam.effectiveField(totalField, segmentCount), ringDiameter, injecting);
+
+		float demand = 0;
+		List<RecoveryCavityBlockEntity> cavities = new ArrayList<>(recoveryCavities.size());
+		for (BlockPos pos : recoveryCavities) {
+			if (level.getBlockEntity(pos) instanceof RecoveryCavityBlockEntity cavity) {
+				cavities.add(cavity);
+				demand += cavity.getDemand();
+			}
+		}
+		// A hole held in the core can feed the beam through the wormhole, as fast as the ring can shed the light.
+		TemporalChamberBlockEntity core = ringDiameter > 0 ? linkedCore() : null;
+		float shed = Beam.shedLimit(ports.size());
+		float supplyLimit = core != null && core.holdsHole() ? Math.min(shed, core.getMass() * Beam.MASS_ENERGY) : 0;
+
+		boolean quenched = beam.tick(Beam.effectiveField(totalField, segmentCount), ringDiameter, injecting, demand, supplyLimit);
+		float load = demand > 0 ? beam.getRecovered() / demand : 0;
+		for (RecoveryCavityBlockEntity cavity : cavities)
+			cavity.setLoad(load);
+		draining = beam.getSupplied() > 0;
+		if (draining)
+			core.drainThroughWormhole(beam.getSupplied() / Beam.MASS_ENERGY);
+		float nextShed = draining ? beam.getSupplied() / shed : 0;
+		boolean shedChanged = Math.abs(nextShed - shedFraction) > 0.1f || (nextShed > 0) != (shedFraction > 0);
+		if (shedChanged)
+			shedFraction = nextShed;
+
 		if (quenched)
 			quench();
-		if (quenched || beam.getBand() != bandBefore)
+		if (quenched || shedChanged || beam.getBand() != bandBefore)
 			sync();
+	}
+
+	/** Whether a hole in the ring's core is being drained into the beam right now. Server only. */
+	public boolean isDraining() {
+		return draining;
+	}
+
+	/** Light ports on the ring's dipoles. */
+	public List<BlockPos> getLightPorts() {
+		return ports;
+	}
+
+	/** While a hole drains, how much of what the ports can shed is pouring out of them, from 0 to 1. */
+	public float getShedFraction() {
+		return shedFraction;
 	}
 
 	/** The ring records the area inside it for as long as it is closed and its RF cavities push a field. */
@@ -264,6 +312,10 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 		reversedCavities = scan.reversedCavities();
 		problem = scan.problem();
 		regionTooLarge = tooLarge;
+		changed |= !ports.equals(scan.ports()) || recoveryCount != scan.recoveryCavities().size();
+		recoveryCavities = scan.recoveryCavities();
+		recoveryCount = recoveryCavities.size();
+		ports = scan.ports();
 		return changed;
 	}
 
@@ -364,6 +416,9 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 		tag.putLong("LastRewindTicks", lastRewindTicks);
 		tag.putInt("LastRewindBlocks", lastRewindBlocks);
 		tag.putBoolean("Wormhole", wormhole);
+		tag.putInt("RecoveryCavities", recoveryCount);
+		tag.putLongArray("LightPorts", toLongs(ports));
+		tag.putFloat("Shed", shedFraction);
 		if (clientPacket)
 			tag.putLongArray("BeamPath", toLongs(beamPath));
 	}
@@ -388,6 +443,9 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 		lastRewindTicks = tag.getLong("LastRewindTicks");
 		lastRewindBlocks = tag.getInt("LastRewindBlocks");
 		wormhole = tag.getBoolean("Wormhole");
+		recoveryCount = tag.getInt("RecoveryCavities");
+		ports = fromLongs(tag.getLongArray("LightPorts"));
+		shedFraction = tag.getFloat("Shed");
 		if (clientPacket)
 			setBeamPath(fromLongs(tag.getLongArray("BeamPath")));
 	}
@@ -493,6 +551,7 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 			.forGoggles(tooltip, 1);
 
 		addBeamTooltip(tooltip, usableField);
+		addRecoveryTooltip(tooltip);
 		addRewindTooltip(tooltip);
 		return true;
 	}
@@ -540,6 +599,19 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 		else if (lastDischarge != null)
 			TBLang.translate(lastDischarge.langKey())
 				.style(ChatFormatting.GOLD)
+				.forGoggles(tooltip, 1);
+	}
+
+	private void addRecoveryTooltip(List<Component> tooltip) {
+		if (recoveryCount == 0 && ports.isEmpty())
+			return;
+		TBLang.translate("gui.goggles.recovery.ring", recoveryCount, ports.size(),
+				String.format("%.2f", Beam.shedLimit(ports.size()) / Beam.MASS_ENERGY * 1200))
+			.style(ChatFormatting.GRAY)
+			.forGoggles(tooltip, 1);
+		if (shedFraction > 0)
+			TBLang.translate("gui.goggles.recovery.draining", Math.round(shedFraction * 100))
+				.style(ChatFormatting.AQUA)
 				.forGoggles(tooltip, 1);
 	}
 

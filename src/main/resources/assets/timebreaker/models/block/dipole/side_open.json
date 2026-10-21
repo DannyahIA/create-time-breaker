@@ -1,33 +1,43 @@
 {
-  "parent": "minecraft:block/block",
-  "textures": {
-    "side": "create:block/encased_pipe",
-    "particle": "create:block/copper_casing"
-  },
-  "elements": [
-    {
-      "from": [
-        0,
-        0,
-        0
-      ],
-      "to": [
-        16,
-        16,
-        16
-      ],
-      "faces": {
-        "north": {
-          "uv": [
-            0,
-            0,
-            16,
-            16
-          ],
-          "texture": "#side",
-          "cullface": "north"
-        }
-      }
+ "parent": "minecraft:block/block",
+ "render_type": "minecraft:cutout",
+ "textures": {
+  "particle": "timebreaker:block/accel/andesite",
+  "brass": "timebreaker:block/accel/brass",
+  "rim_end": "timebreaker:block/accel/rim_end"
+ },
+ "elements": [
+  {
+   "from": [
+    3,
+    15,
+    3
+   ],
+   "to": [
+    13,
+    16,
+    13
+   ],
+   "faces": {
+    "north": {
+     "texture": "#brass"
+    },
+    "south": {
+     "texture": "#brass"
+    },
+    "east": {
+     "texture": "#brass"
+    },
+    "west": {
+     "texture": "#brass"
+    },
+    "up": {
+     "texture": "#rim_end"
+    },
+    "down": {
+     "texture": "#rim_end"
     }
-  ]
+   }
+  }
+ ]
 }

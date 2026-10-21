@@ -127,6 +127,7 @@ Hoje o buraco que cai some num clarão ao bater na rocha-mãe. Isso é um **atal
 | 30 min | 800 | ~1000 blocos |
 
 - O escalonamento é exponencial: se ninguém fizer nada, ela come o mundo. Fica atrás de uma opção de servidor (ligada / desligada / raio máximo).
+- **Sugar os blocos ao redor**, como o míssil de antimatéria / buraco negro do ICBM (o mod antigo). Em vez de sumir no lugar, os blocos dentro do alcance de maré se soltam como blocos caindo (entidades), giram em espiral e são puxados para o buraco. Aí se vê o mundo sendo arrancado e sugado. Física: as forças de maré (∝ M/r³) vencem a coesão do bloco antes de a gravidade o engolir; o alcance de "arrancar" é maior que o de engolir. Limitar quantos blocos voam ao mesmo tempo, para não pesar.
 - Para comparação, na física real o mesmo buraco dentro da Terra levaria mais que a idade do universo para comê-la (Giddings & Mangano, 2008), porque o tempo de Salpeter real é de ~45 milhões de anos; o jogo comprime isso em 5 minutos.
 
 **Como conter depois** (ideias, todas com base física):
@@ -233,18 +234,56 @@ Limite atual: a gravação ainda é a esfera inteira a cada snapshot, o que só 
 - O **Vidro de Contenção** usa as texturas conectadas do Create (tipo `OMNIDIRECTIONAL`): vidros vizinhos viram uma janela só, com moldura apenas na borda de fora. A folha de 8×8 peças é gerada por script, no layout que o Create espera (lido da folha do vidro emoldurado dele), mas com o nosso desenho.
 - **Óculos em qualquer vidro** de um vaso selado mostram o painel do núcleo lá dentro (`IProxyHoveringInformation` do Create). Isso dá para ler o buraco de fora, mesmo nos tiers grandes.
 
-### Desligamento seguro (proposta, a discutir)
+### Desligamento pelo acelerador (implementado)
 
-Um buraco negro não "desliga": dá para segurá-lo, encolhê-lo ou levá-lo embora. Hoje, parar os emissores leva à ruptura, e parar o anel com o buraco solto o derruba. A proposta tem três modos, num **Painel de Controle** embutido na parede do vaso, que liga por redstone e mostra o estado:
-1. **Operar**: como hoje.
-2. **Espera**: o injetor para de alimentar o buraco, e ele fica parado no vácuo, evaporando devagar (Hawking). É seguro enquanto os emissores girarem. Serve para mexer no anel sem perder o buraco.
-3. **Desligamento**: a massa sai pelo buraco de minhoca. Massa que atravessa um buraco de minhoca passa de uma boca para a outra (Frolov e Novikov). Com o feixe rodando, a boca que viaja no feixe recebe a massa, e o anel a irradia como luz síncrotron, o mesmo mecanismo que limita a energia do feixe. Assim, anéis maiores esvaziam o buraco mais rápido. Abaixo de ~0,3 de massa, a própria radiação Hawking termina o serviço num clarão inofensivo (dura menos de 30 s). Se o anel parar no meio, o desligamento só pausa, e o buraco continua preso.
+Um buraco negro não "desliga": dá para segurá-lo, encolhê-lo ou levá-lo embora. O desligamento é feito pelo próprio anel, reduzindo o acelerador. Mexe com RPM, SU e mais peças de multibloco:
+
+1. **Baixar as cavidades RF**: menos RPM, menos campo, e o feixe para de subir.
+2. **Cavidades de Recuperação** (`RecoveryCavityBlock`) vão num tubo reto, como as RF, e tiram energia de volta do feixe, como um linac de recuperação de energia (ERL) de verdade. A velocidade no painel de valor (−256 a 256 RPM) diz quanto puxam: demanda = |RPM| × 0,0011 por tick. O que recebem volta para a rede do Create como **SU**, 4 SU por RPM, na proporção do que conseguem receber.
+3. **Drenagem pelo buraco de minhoca**: quando as recuperadoras pedem mais do que as RF dão (já somada a radiação), o anel cobre a diferença com a massa do buraco. Ela atravessa para a boca que viaja no feixe (Frolov e Novikov). Uma massa vale 675 de energia de feixe. Enquanto drena, o núcleo não é alimentado.
+4. **Portas de Luz** (`LightPortBlock`) vão no lado de um dipolo, fora do anel e viradas para fora. Os ímãs de curva são onde um síncrotron solta luz, e cada porta deixa o anel soltar mais: o limite é 0,02 + 0,3 × portas de energia por tick. Uma massa estelar sai em ~28 s por quatro portas; sem nenhuma, em ~28 min. A luz sai de cada porta como um feixe branco de 48 blocos, mais grosso quanto mais perto do limite.
+5. **Fim**: quando a massa acaba, o buraco termina num clarão Hawking.
+
+Balanço do feixe por tick: E += ganho + suprido − perda − recuperado, onde suprido = mín(falta, limite das portas, massa × 675) e falta = demanda + perda − ganho.
+
+- Se as RF dão mais do que se pede, o feixe sobe, as recuperadoras recuperam e o buraco não é tocado.
+- Se as recuperadoras pedem mais do que as portas deixam sair, o feixe cai até apagar. Aí o canal fecha, a drenagem para e o buraco continua preso: parar no meio é seguro.
+- O ritmo fica com o jogador: velocidade das recuperadoras e número de portas.
+
+As cavidades (RF e de recuperação) agora ficam **de pé** (eixo vertical, ligado por cima ou por baixo) ou **deitadas** (eixo horizontal, atravessado no feixe). Colocadas pelo lado ficam deitadas, e a chave inglesa alterna.
+
+Óculos: no injetor, recuperadoras, portas e drenagem máxima em massa/min; na recuperadora, quanto do pedido ela recebe; no núcleo, a taxa de drenagem e o tempo até esvaziar.
 
 Mais uma camada de segurança: um **volante** nos emissores, que segura o buraco por alguns segundos se a rotação cair, dando tempo de reagir. Hoje só existe a margem de 110% sobre a capacidade.
 
 **Gravímetro** (proposta): um instrumento para pôr em qualquer lugar fora do vaso. Ele mede a aceleração gravitacional e a distância até o buraco e calcula a massa por M = a·r²/G, como os gravímetros supercondutores de verdade. Daí tira rₛ, tier e campo, e serve de fonte para o Display Link do Create e para comparadores.
 
 Próximas etapas: levar a área ao Dia Zero, a Âncora e os controles (etapa 4).
+
+### Visual próprio do acelerador (implementado)
+
+As peças do anel, o injetor, o descarregador, o núcleo, os emissores e o regulador têm pixel art e modelos próprios, desenhados para parecer do Create sem reaproveitar as texturas dele. A primeira versão (aço inox, ímãs vermelho e azul, brilho neon) ficou com cara de Mekanism. A atual segue o vocabulário do Create:
+
+- **Materiais**: as paletas do Create (andesito cinza-esverdeado, latão que escurece para o vermelho, cobre salmão, madeira escura, vidro azul-claro) e rebites no lugar de ruído.
+- **Carcaças**: moldura chanfrada em volta de um painel recuado de tábuas, com vigas nas doze arestas.
+- **Tubo de feixe**: como os canos do Create, os trechos se emendam lisos, com uma janela de vidro por bloco que mostra o interior escuro (elemento invertido, o mesmo truque do cano de vidro do Create). Os aros de latão ficam nas pontas das peças que o tubo atravessa.
+- **Peças**:
+  - dipolo: eletroímã em moldura de andesito, com o enrolamento de cobre aparecendo entre as vigas;
+  - quadrupolo: moldura de latão com uma bobina de cobre em cada um dos quatro lados;
+  - cavidade RF: caixa octogonal de cobre com faixas de latão;
+  - cavidade de recuperação: de latão com faixas de cobre e uma costura de cristal acesa;
+  - porta de luz: escotilha de latão com lente;
+  - injetor e regulador: carcaça de latão;
+  - emissor: carcaça de andesito com cano de cobre;
+  - núcleo: gaiola de latão com cantos de cristal.
+- **Brilho**: só os cristais de energia temporal (violeta, lapidados como o quartzo rosa do Create) e as lentes, por `neoforge_data` com luz 15.
+- **Orientação**: peças em forma de tubo são modeladas na vertical, para a textura correr igual nos quatro lados, e os blockstates as deitam (x=90, depois y).
+
+Ferramentas:
+
+- `tools/models/blocks.py` gera as texturas de `textures/block/accel/`, os modelos, os blockstates e os modelos de item.
+- `tools/models/preview.py` desenha os blocos em isométrico a partir dos próprios blockstates, com z-buffer, para ver sem abrir o jogo. Com a pasta de assets do Create como segundo argumento, põe máquinas dele ao lado para comparar.
+- `tools/models/check.py` confere blockstates e modelos com as regras do carregador do jogo (limites dos elementos, faces, texturas resolvidas, uma variante para cada combinação de estado).
 
 ### Feixe (implementado)
 
@@ -381,7 +420,9 @@ Endgame. A máquina vai junto com o jogador, então não existe contador nem ris
 - [x] Revisão visual: traçador de geodésicas com disco procedural (Doppler e desvio gravitacional), lente estendida sem costura, aros como feixes de energia
 - [x] Regulador de Campo: expansão dos aros por relógios de precisão, ligada aos tiers (com GameTests)
 - [x] Vidro de contenção com texturas conectadas; óculos no vidro leem o núcleo
-- [ ] Desligamento seguro: Painel de Controle com espera e drenagem pelo buraco de minhoca (proposta)
+- [x] Desligamento pelo acelerador: cavidades de recuperação (SU de volta), portas de luz, drenagem pelo buraco de minhoca, cavidades deitadas (com GameTests)
+- [x] Visual próprio do acelerador: pixel art e modelos 3D gerados por script, com prévia isométrica e validador
+- [ ] Volante nos emissores: segura o buraco alguns segundos se a rotação cair (proposta)
 - [ ] Gravímetro: medir o buraco de fora, com Display Link e comparador (proposta)
 - [ ] Gravação por seções que mudaram, para campos acima de 39 blocos (junto com a etapa 4)
 - [ ] Etapa 4: levar a área, Âncora e controles
@@ -395,6 +436,6 @@ Endgame. A máquina vai junto com o jogador, então não existe contador nem ris
 
 ## Em aberto
 
-- Texturas e modelos próprios (hoje as peças do anel usam texturas do Create: cano de vidro, carcaças de cobre, andesito e latão).
+- Conferir no jogo os modelos novos do acelerador (por enquanto validados só por script e pela prévia isométrica).
 - Balanceamento de todos os números.
-- Ponder: faltam cenas da viagem ao Dia Zero, do salto pelo buraco de minhoca (etapa 3) e da etapa 4.
+- Ponder: faltam cenas da viagem ao Dia Zero, do salto pelo buraco de minhoca (etapa 3), do desligamento pelo acelerador e da etapa 4.

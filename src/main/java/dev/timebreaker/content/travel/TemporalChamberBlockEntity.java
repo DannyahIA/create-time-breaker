@@ -67,6 +67,8 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 	private static final int CONTAINMENT_SCAN_INTERVAL = 10;
 	private static final int VESSEL_SCAN_INTERVAL = 40;
 	private static final int RING_SEARCH_INTERVAL = 40;
+	/** How long the core shows a drain after the last word of one, in ticks. */
+	private static final int DRAIN_LINGER = 10;
 	/** The ring's field holds a loose hole of up to one mass per this much beam energy. */
 	public static final float TRAP_ENERGY_PER_MASS = 1000;
 	/** Blocks a loose hole tries to swallow each tick, at random within its reach. */
@@ -82,11 +84,16 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 	private FieldClock fittedClock = FieldClock.INTERNAL;
 	private float fieldRadius;
 	private boolean loose;
+	// Being drained through the wormhole, and how much mass went per tick.
+	private boolean draining;
+	private float drainRate;
+	private long lastDrained;
 	private boolean feeding;
 	private boolean inRing;
 	private Beam.Band band = Beam.Band.NONE;
 	private float syncedMass;
 	private float syncedCapacity;
+	private boolean syncedDraining;
 
 	// Server only.
 	@Nullable
@@ -131,12 +138,16 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 
 		ParticleInjectorBlockEntity injector = findInjector();
 		float energy = injector == null ? 0 : injector.getBeamEnergy();
+		// While the ring drains the hole, its beam isn't feeding it.
+		float feedEnergy = injector != null && injector.isDraining() ? 0 : energy;
+		if (draining && level.getGameTime() - lastDrained > DRAIN_LINGER)
+			draining = false;
 		boolean wasOverloaded = hole.isOverloaded();
 		boolean wasLoose = loose;
 		if (loose)
 			tickLoose(energy);
 		else
-			switch (hole.tick(energy, capacity, vessel.airDensity())) {
+			switch (hole.tick(feedEnergy, capacity, vessel.airDensity())) {
 				case IGNITED -> effects(SoundEvents.BEACON_ACTIVATE, 0.6f);
 				case EVAPORATED -> hawkingFlash();
 				case BREACH -> breakLoose(energy);
@@ -156,7 +167,7 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 
 		Beam.Band nextBand = injector == null ? Beam.Band.NONE : injector.getBeamBand();
 		boolean nextFeeding = !loose && hole.getMass() > 0 && BlackHole.feedRate(energy) > 0;
-		boolean changed = timeChanged || Math.abs(hole.getMass() - syncedMass) >= 0.01f
+		boolean changed = timeChanged || draining != syncedDraining || Math.abs(hole.getMass() - syncedMass) >= 0.01f
 			|| capacity != syncedCapacity
 			|| vessel.state() != syncedVessel.state() || vessel.innerRadius() != syncedVessel.innerRadius()
 			|| !Objects.equals(vessel.leak(), syncedVessel.leak())
@@ -167,6 +178,20 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 		inRing = injector != null;
 		if (changed)
 			sync();
+	}
+
+	/**
+	 * Called by the ring's injector while its recovery cavities drain the hole: this much mass has gone through the
+	 * wormhole into the beam, to leave the ring as light. The last of it goes in a Hawking flash.
+	 */
+	public void drainThroughWormhole(float mass) {
+		if (!holdsHole())
+			return;
+		drainRate = mass;
+		lastDrained = level.getGameTime();
+		draining = true;
+		if (hole.spend(mass))
+			hawkingFlash();
 	}
 
 	/** Whether the core holds a black hole in its containment, which keeps its wormhole open. */
@@ -316,6 +341,13 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 				level.addParticle(ParticleTypes.PORTAL, center.x, center.y, center.z, offset.x, offset.y, offset.z);
 			}
 		}
+		if (draining) {
+			// The hole's mass leaving through the wormhole, as light.
+			for (int i = 0; i < 3; i++) {
+				Vec3 out = randomDirection(random).scale(0.3 + random.nextFloat() * 0.3);
+				level.addParticle(ParticleTypes.END_ROD, center.x, center.y, center.z, out.x, out.y, out.z);
+			}
+		}
 		if (!vessel.sealed() && hole.getMass() >= BlackHole.BONDI_MASS / 2) {
 			// Air rushing in, the Bondi flow.
 			Vec3 offset = randomDirection(random).scale(2 + radius * 4);
@@ -389,6 +421,7 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 	private void sync() {
 		syncedMass = hole.getMass();
 		syncedCapacity = capacity;
+		syncedDraining = draining;
 		syncedVessel = vessel;
 		sendData();
 		setChanged();
@@ -412,6 +445,8 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 		tag.putString("Clock", clock.name());
 		tag.putString("FittedClock", fittedClock.name());
 		tag.putBoolean("Loose", loose);
+		tag.putBoolean("Draining", draining);
+		tag.putFloat("DrainRate", drainRate);
 		tag.put("TimeMachine", timeMachine.write());
 		CompoundTag strengths = new CompoundTag();
 		CompoundTag distances = new CompoundTag();
@@ -445,6 +480,8 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 		clock = clockNamed(tag.getString("Clock"));
 		fittedClock = clockNamed(tag.getString("FittedClock"));
 		loose = tag.getBoolean("Loose");
+		draining = tag.getBoolean("Draining");
+		drainRate = tag.getFloat("DrainRate");
 		timeMachine.read(tag.getCompound("TimeMachine"), clientPacket);
 		CompoundTag strengths = tag.getCompound("Containment");
 		CompoundTag distances = tag.getCompound("Distances");
@@ -588,6 +625,11 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 
 		if (!vessel.sealed() && mass >= BlackHole.BONDI_MASS)
 			TBLang.translate("gui.goggles.core.accreting").style(ChatFormatting.RED).forGoggles(tooltip, 1);
+		if (draining && drainRate > 0)
+			TBLang.translate("gui.goggles.core.draining", String.format("%.2f", drainRate * 1200),
+					TBLang.formatTicks((long) (mass / drainRate)))
+				.style(ChatFormatting.AQUA)
+				.forGoggles(tooltip, 1);
 		if (loose) {
 			TBLang.translate("gui.goggles.core.loose", format(Gravity.swallowRadius(mass)))
 				.style(ChatFormatting.RED)

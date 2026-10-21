@@ -123,7 +123,7 @@ public class RingScenes {
 		scene.world().setKineticSpeed(util.select().position(cavity).add(util.select().position(motor)), -16);
 		scene.idle(15);
 		scene.overlay().showText(90)
-			.text("RF Cavities accelerate the beam with rotational force from a vertical shaft")
+			.text("RF Cavities accelerate the beam with rotational force. Stood up they take a shaft from above or below; laid on their side, from the side")
 			.pointAt(util.vector().topOf(motor))
 			.placeNearTarget()
 			.attachKeyFrame();

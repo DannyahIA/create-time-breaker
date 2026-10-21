@@ -1,13 +1,144 @@
 {
-  "parent": "minecraft:block/cube",
-  "render_type": "minecraft:cutout",
-  "textures": {
-    "particle": "create:block/brass_casing",
-    "north": "create:block/brass_gearbox",
-    "south": "timebreaker:block/field_regulator_dial",
-    "east": "create:block/brass_casing",
-    "west": "create:block/brass_casing",
-    "up": "create:block/brass_casing",
-    "down": "create:block/brass_casing"
+ "parent": "minecraft:block/block",
+ "render_type": "minecraft:cutout",
+ "textures": {
+  "particle": "timebreaker:block/accel/brass",
+  "andesite": "timebreaker:block/accel/andesite",
+  "brass_casing": "timebreaker:block/accel/brass_casing",
+  "brass": "timebreaker:block/accel/brass",
+  "dial": "timebreaker:block/field_regulator_dial"
+ },
+ "elements": [
+  {
+   "from": [
+    5,
+    5,
+    0
+   ],
+   "to": [
+    11,
+    11,
+    1
+   ],
+   "faces": {
+    "south": {
+     "texture": "#andesite"
+    },
+    "east": {
+     "texture": "#andesite"
+    },
+    "west": {
+     "texture": "#andesite"
+    },
+    "up": {
+     "texture": "#andesite"
+    },
+    "down": {
+     "texture": "#andesite"
+    }
+   }
+  },
+  {
+   "from": [
+    1,
+    1,
+    1
+   ],
+   "to": [
+    15,
+    15,
+    13
+   ],
+   "faces": {
+    "north": {
+     "texture": "#brass_casing"
+    },
+    "south": {
+     "texture": "#brass_casing"
+    },
+    "east": {
+     "texture": "#brass_casing"
+    },
+    "west": {
+     "texture": "#brass_casing"
+    },
+    "up": {
+     "texture": "#brass_casing"
+    },
+    "down": {
+     "texture": "#brass_casing"
+    }
+   }
+  },
+  {
+   "from": [
+    2,
+    2,
+    13
+   ],
+   "to": [
+    14,
+    14,
+    14.5
+   ],
+   "faces": {
+    "north": {
+     "texture": "#brass"
+    },
+    "south": {
+     "texture": "#brass"
+    },
+    "east": {
+     "texture": "#brass"
+    },
+    "west": {
+     "texture": "#brass"
+    },
+    "up": {
+     "texture": "#brass"
+    },
+    "down": {
+     "texture": "#brass"
+    }
+   }
+  },
+  {
+   "from": [
+    3,
+    3,
+    14.5
+   ],
+   "to": [
+    13,
+    13,
+    15
+   ],
+   "faces": {
+    "north": {
+     "texture": "#dial"
+    },
+    "south": {
+     "texture": "#dial",
+     "uv": [
+      0,
+      0,
+      16,
+      16
+     ]
+    },
+    "east": {
+     "texture": "#dial"
+    },
+    "west": {
+     "texture": "#dial"
+    },
+    "up": {
+     "texture": "#dial"
+    },
+    "down": {
+     "texture": "#dial"
+    }
+   }
   }
+ ]
 }

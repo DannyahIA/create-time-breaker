@@ -1,0 +1,63 @@
+{
+ "parent": "minecraft:block/block",
+ "render_type": "minecraft:cutout",
+ "textures": {
+  "particle": "timebreaker:block/accel/pipe",
+  "pipe_window": "timebreaker:block/accel/pipe_window",
+  "pipe_inner": "timebreaker:block/accel/pipe_inner"
+ },
+ "elements": [
+  {
+   "from": [
+    0,
+    4,
+    4
+   ],
+   "to": [
+    16,
+    12,
+    12
+   ],
+   "faces": {
+    "down": {
+     "texture": "#pipe_window"
+    },
+    "up": {
+     "texture": "#pipe_window"
+    },
+    "south": {
+     "texture": "#pipe_window"
+    },
+    "north": {
+     "texture": "#pipe_window"
+    }
+   }
+  },
+  {
+   "from": [
+    0,
+    11.9,
+    4.1
+   ],
+   "to": [
+    16,
+    4.1,
+    11.9
+   ],
+   "faces": {
+    "down": {
+     "texture": "#pipe_inner"
+    },
+    "up": {
+     "texture": "#pipe_inner"
+    },
+    "south": {
+     "texture": "#pipe_inner"
+    },
+    "north": {
+     "texture": "#pipe_inner"
+    }
+   }
+  }
+ ]
+}

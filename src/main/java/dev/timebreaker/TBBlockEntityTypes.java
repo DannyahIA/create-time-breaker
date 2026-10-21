@@ -13,6 +13,7 @@ import dev.timebreaker.content.core.HalfShaftRenderer;
 import dev.timebreaker.content.ring.ParticleInjectorBlockEntity;
 import dev.timebreaker.content.ring.ParticleInjectorRenderer;
 import dev.timebreaker.content.ring.RFCavityBlockEntity;
+import dev.timebreaker.content.ring.RecoveryCavityBlockEntity;
 import dev.timebreaker.content.travel.TemporalChamberBlockEntity;
 import dev.timebreaker.content.travel.TemporalChamberRenderer;
 
@@ -23,6 +24,13 @@ public class TBBlockEntityTypes {
 		.blockEntity("rf_cavity", RFCavityBlockEntity::new)
 		.visual(() -> SingleAxisRotatingVisual::shaft, false)
 		.validBlocks(TBBlocks.RF_CAVITY)
+		.renderer(() -> ShaftRenderer::new)
+		.register();
+
+	public static final BlockEntityEntry<RecoveryCavityBlockEntity> RECOVERY_CAVITY = REGISTRATE
+		.blockEntity("recovery_cavity", RecoveryCavityBlockEntity::new)
+		.visual(() -> SingleAxisRotatingVisual::shaft, false)
+		.validBlocks(TBBlocks.RECOVERY_CAVITY)
 		.renderer(() -> ShaftRenderer::new)
 		.register();
 
