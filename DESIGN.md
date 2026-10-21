@@ -83,6 +83,32 @@ Como acaba:
 - Quebrar o núcleo com um buraco dentro também o derruba.
 - Viagens ficam bloqueadas enquanto ele estiver solto.
 
+### Etapa 3: máquina do tempo de Morris–Thorne–Yurtsever (implementada)
+
+Código em `content/core/Wormhole.java` e `content/travel/TimeMachine.java`.
+
+**A física.** Um buraco negro preso no núcleo segura aberto um buraco de minhoca. Uma boca fica parada no núcleo e a outra é levada pelo feixe em volta do anel. Pelo paradoxo dos gêmeos, a boca que anda envelhece menos, e as duas se separam no tempo por **Δt = ∫(1 − 1/γ) dt** (Morris, Thorne e Yurtsever, 1988; o Thorne é o consultor científico do *Interestelar*).
+- **γ do feixe**: a energia do feixe é lida como a energia cinética de cada próton em MeV, então γ = 1 + E/938,272. No Nível 1 (1500) γ ≈ 2,6, e a boca ganha 0,62 s de distância por segundo; no Dia Zero (7000) γ ≈ 8,5, e ganha 0,88 s por segundo.
+- **Proteção cronológica** (Hawking e Thorne): a distância só cresce enquanto a máquina roda, então nada volta a antes de o buraco de minhoca abrir. Se o buraco negro some (evapora, se solta ou cai), o buraco de minhoca colapsa, e a distância e a gravação vão junto.
+- O **Dia Zero** continua sendo outro ramo (um universo irmão com a mesma seed), alcançado pelo buraco negro e não por essa máquina.
+
+**A área.** O núcleo grava a **esfera do campo temporal**, a que os três aros marcam, com o raio do campo na capacidade da contenção: até ~31 blocos, ~125 mil blocos. É um snapshot a cada 30 s, até 5 min, como o do anel. Mudar a capacidade muda a área e recomeça a gravação.
+
+**O salto.** Com um buraco negro preso num núcleo dentro do anel, o Descarregador Temporal passa a mandar a esfera para trás, em vez de rebobinar o interior do anel. O salto alcança a gravação mais antiga dentro da distância entre as bocas e gasta essa distância. Sem buraco no núcleo, o rebobinar do Nível 1 continua como antes.
+1. **Partida (10 s).** O poço do campo se aprofunda.
+   - **De fora**, um horizonte cresce sobre a esfera, com a lente gravitacional em volta, até ela sumir por completo.
+   - **De dentro**, os relógios desaceleram em relação ao lado de fora. O céu corre cada vez mais rápido, até ~400 vezes no fim (o planeta de Miller), e a luz que chega de fora fica azulada.
+2. **Timelapse ao contrário.** Um clarão, e o campo volta pela própria gravação, do snapshot mais novo ao alvo, um a cada 0,4 s, com partículas de portal invertido.
+   - **De fora**, o horizonte encolhe revelando a área já no passado.
+   - **De dentro**, o céu volta até a hora certa.
+3. Só o céu deste cliente é mexido: o tempo do servidor segue normal e retoma no fim.
+
+O que o rebobinar não toca continua igual: máquinas, a tag `rewind_immune`, o vidro e os emissores, e as peças giratórias do Create.
+
+**Óculos.**
+- No **núcleo**: a distância entre as bocas e o γ, até onde uma descarga chega e quanto está gravado, a fase do salto e o último salto.
+- No **injetor**: avisam que o buraco de minhoca de um núcleo está aberto.
+
 ### Singularidade descontrolada (esboço)
 
 **Quando um buraco não para mais de crescer.** Ele cresce sozinho sempre que a acreção vence a radiação Hawking, ou seja, acima da massa de Bondi do meio em volta: M_B = (K / (B·ρ))^(1/4).
@@ -163,7 +189,7 @@ Shader de pós-processamento (`assets/timebreaker/shaders/program/lensing.fsh`) 
 - Com um shaderpack do Iris/Oculus ativo, ou com `gravitationalLensing = false` na configuração de cliente, volta o visual da etapa 1.
 - Limitações de lente em tela: só desvia o que já está renderizado na tela, então perto das bordas a imagem desviada estica.
 
-Próximas etapas: a máquina do tempo de Morris–Thorne–Yurtsever (Δt = ∫(1 − 1/γ) dt), a esfera dos aros como área de efeito com as animações de fora e de dentro, e depois levar a área, a Âncora e os controles.
+Próximas etapas: levar a área ao Dia Zero, a Âncora e os controles (etapa 4).
 
 ### Feixe (implementado)
 
@@ -296,7 +322,7 @@ Endgame. A máquina vai junto com o jogador, então não existe contador nem ris
 - [x] Rompimento que cresce devagar: limite de Eddington, ponto de ruptura, buraco solto preso pelo campo do anel, recaptura e queda (com GameTests)
 - [x] Pacote de Ponder: montagem simples, Nível 1 (anel de 17 rebobinando uma árvore), Nível 2 (anel redondo de 56 com dipolos nas curvas e quadrupolos a cada 6 a 8 peças), contenção e vaso, tiers e rompimento. Esquemáticos gerados por `tools/ponder/schematics.py`; textos em inglês extraídos das cenas e em português mantidos por `tools/ponder/lang.py`
 - [ ] Singularidade descontrolada: buraco que para acima da massa de Bondi não some mais e come uma esfera crescente (opção de servidor); contenção por fome, canhão de massa ou Extrator de Penrose
-- [ ] Etapa 3: máquina do tempo de Morris–Thorne–Yurtsever, área dos aros, animações
+- [x] Etapa 3: máquina do tempo de Morris–Thorne–Yurtsever, área dos aros, animações (com GameTests)
 - [ ] Etapa 4: levar a área, Âncora e controles
 - [ ] Armadura Sintonizada: viagem pessoal de ida e volta ao Dia Zero; sem ela, o jogador fica preso lá (substitui o cordão de 5 minutos)
 - [ ] Medidor do anel: bloco no estilo do stressômetro do Create, que observa a tubulação e mede o raio do acelerador e do feixe
@@ -310,4 +336,4 @@ Endgame. A máquina vai junto com o jogador, então não existe contador nem ris
 
 - Texturas e modelos próprios (hoje as peças do anel usam texturas do Create: cano de vidro, carcaças de cobre, andesito e latão).
 - Balanceamento de todos os números.
-- Ponder: falta uma cena de viagem ao Dia Zero e, mais adiante, das etapas 3 e 4.
+- Ponder: faltam cenas da viagem ao Dia Zero, do salto pelo buraco de minhoca (etapa 3) e da etapa 4.

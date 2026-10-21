@@ -17,6 +17,7 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.core.Direction;
+import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -26,6 +27,9 @@ import net.minecraft.world.phys.Vec3;
  * armillary sphere, and together they sweep out the sphere that a trip will take along.
  *
  * <p>A loose hole shakes in the ring's field, the emitters' beams no longer reach it and the hoops burn orange.
+ *
+ * <p>During a jump through the wormhole, seen from outside, a horizon swells over ten seconds until the whole sphere is
+ * lost from view, then shrinks back while the sphere steps through its past. From inside, {@link JumpView} takes over.
  */
 public class TemporalChamberRenderer implements BlockEntityRenderer<TemporalChamberBlockEntity> {
 	private static final Vec3 CENTER = new Vec3(0.5, 0.5, 0.5);
@@ -47,9 +51,13 @@ public class TemporalChamberRenderer implements BlockEntityRenderer<TemporalCham
 			return;
 
 		float spin = core.getSpin(partialTicks);
+		boolean inWorld = core.getLevel() == Minecraft.getInstance().level;
+		Vec3 worldCenter = Vec3.atCenterOf(core.getBlockPos());
 		Vec3 shake = core.isLoose() ? shake(spin, BlackHole.schwarzschildRadius(mass)) : Vec3.ZERO;
-		BlackHoleRenderer.render(poseStack, buffers, CENTER.add(shake), Vec3.atCenterOf(core.getBlockPos()).add(shake), mass, spin,
-			core.getDiscLimit(), core.getLevel() == Minecraft.getInstance().level);
+		BlackHoleRenderer.render(poseStack, buffers, CENTER.add(shake), worldCenter.add(shake), mass, spin, core.getDiscLimit(), inWorld);
+		TimeMachine machine = core.getTimeMachine();
+		if (inWorld && machine.getPhase() != TimeMachine.Phase.NONE)
+			jump(core, machine, poseStack, buffers, worldCenter, mass, partialTicks);
 		if (core.getCapacity() <= 0 && !core.isLoose())
 			return;
 
@@ -71,6 +79,21 @@ public class TemporalChamberRenderer implements BlockEntityRenderer<TemporalCham
 			// Slightly different radii so the hoops never fight where they cross.
 			BeamGeometry.hoop(buffer, pose, CENTER, swing, axis, radius * (1 - 0.015f * i), thickness, color, 0.7f);
 		}
+	}
+
+	private static void jump(TemporalChamberBlockEntity core, TimeMachine machine, PoseStack poseStack, MultiBufferSource buffers,
+							 Vec3 worldCenter, float mass, float partialTicks) {
+		JumpView.report(core, partialTicks);
+		if (JumpView.inside(worldCenter, machine.getRadius()))
+			return;
+		float progress = machine.progress(core.getLevel(), partialTicks);
+		float holeRadius = BlackHole.schwarzschildRadius(mass);
+		// A horizon whose shadow just covers the sphere.
+		float sphereRadius = machine.getRadius() / BlackHole.SHADOW_FACTOR;
+		float radius = machine.getPhase() == TimeMachine.Phase.DEPARTING
+			? Mth.lerp(progress * progress, holeRadius, sphereRadius)
+			: Mth.lerp(progress, sphereRadius, holeRadius);
+		BlackHoleRenderer.horizon(poseStack, buffers, CENTER, worldCenter, radius);
 	}
 
 	/** A loose hole wobbles about the middle of the trap. */

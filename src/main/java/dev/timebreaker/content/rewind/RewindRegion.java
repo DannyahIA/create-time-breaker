@@ -15,9 +15,12 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 
 /**
- * The volume an accelerator ring can rewind: every column strictly inside the ring,
- * from half the ring's diameter below it to half its diameter above it.
- * The ring's own columns are left out, so the machine never rewinds itself.
+ * A volume that can be recorded and rewound, as a list of block positions. Two shapes:
+ * <ul>
+ *   <li>a ring's: every column strictly inside the ring, from half the ring's diameter below it to half its diameter
+ *       above it. The ring's own columns are left out, so the machine never rewinds itself;</li>
+ *   <li>a ball, for a core's temporal field.</li>
+ * </ul>
  */
 public final class RewindRegion {
 	public static final int MIN_HALF_HEIGHT = 4;
@@ -25,17 +28,15 @@ public final class RewindRegion {
 	/** Keeps ten snapshots of the largest region around 5 MB. */
 	public static final int MAX_VOLUME = 64 * 64 * 64;
 
-	private final long[] columns;
-	private final int minY;
-	private final int height;
+	private final long[] positions;
+	private final int columnCount;
 	private final Set<Long> chunks = new HashSet<>();
 
-	private RewindRegion(long[] columns, int minY, int height) {
-		this.columns = columns;
-		this.minY = minY;
-		this.height = height;
-		for (long column : columns)
-			chunks.add(ChunkPos.asLong(BlockPos.getX(column) >> 4, BlockPos.getZ(column) >> 4));
+	private RewindRegion(long[] positions, int columnCount) {
+		this.positions = positions;
+		this.columnCount = columnCount;
+		for (long position : positions)
+			chunks.add(ChunkPos.asLong(BlockPos.getX(position) >> 4, BlockPos.getZ(position) >> 4));
 	}
 
 	/** Returns null when the ring encloses nothing or the region would be too large to record. */
@@ -56,7 +57,33 @@ public final class RewindRegion {
 
 		int minY = Math.max(level.getMinBuildHeight(), ringY - halfHeight);
 		int maxY = Math.min(level.getMaxBuildHeight() - 1, ringY + halfHeight);
-		return new RewindRegion(interior, minY, maxY - minY + 1);
+		int height = maxY - minY + 1;
+		long[] positions = new long[interior.length * height];
+		for (int i = 0; i < positions.length; i++) {
+			long column = interior[i / height];
+			positions[i] = BlockPos.asLong(BlockPos.getX(column), minY + i % height, BlockPos.getZ(column));
+		}
+		return new RewindRegion(positions, interior.length);
+	}
+
+	/** Every block within radius of center, inside the build height. Null if it would be too large to record. */
+	@Nullable
+	public static RewindRegion sphere(Level level, BlockPos center, int radius) {
+		if (radius < 0 || 4 / 3.0 * Math.PI * radius * radius * radius > MAX_VOLUME)
+			return null;
+		long[] positions = new long[(2 * radius + 1) * (2 * radius + 1) * (2 * radius + 1)];
+		Set<Long> columns = new HashSet<>();
+		int count = 0;
+		for (int dx = -radius; dx <= radius; dx++)
+			for (int dz = -radius; dz <= radius; dz++)
+				for (int dy = -radius; dy <= radius; dy++) {
+					int y = center.getY() + dy;
+					if (dx * dx + dy * dy + dz * dz > radius * radius || y < level.getMinBuildHeight() || y >= level.getMaxBuildHeight())
+						continue;
+					positions[count++] = BlockPos.asLong(center.getX() + dx, y, center.getZ() + dz);
+					columns.add(BlockPos.asLong(center.getX() + dx, 0, center.getZ() + dz));
+				}
+		return new RewindRegion(Arrays.copyOf(positions, count), columns.size());
 	}
 
 	/** Flood fills the ring's bounding box from outside; whatever the fill can't reach is inside the ring. */
@@ -106,16 +133,15 @@ public final class RewindRegion {
 	}
 
 	public int size() {
-		return columns.length * height;
+		return positions.length;
 	}
 
 	public int columnCount() {
-		return columns.length;
+		return columnCount;
 	}
 
 	public void setPos(int index, BlockPos.MutableBlockPos pos) {
-		long column = columns[index / height];
-		pos.set(BlockPos.getX(column), minY + index % height, BlockPos.getZ(column));
+		pos.set(positions[index]);
 	}
 
 	public boolean isLoaded(Level level) {

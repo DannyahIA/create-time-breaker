@@ -13,6 +13,7 @@ import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour
 import dev.timebreaker.TBLang;
 import dev.timebreaker.content.rewind.RewindRegion;
 import dev.timebreaker.content.rewind.TemporalRecorder;
+import dev.timebreaker.content.travel.TemporalChamberBlockEntity;
 import dev.timebreaker.content.travel.TemporalTravel;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
@@ -62,6 +63,10 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 	private TemporalRecorder.Status lastDischarge;
 	private long lastRewindTicks;
 	private int lastRewindBlocks;
+	// A core inside the ring holding a black hole turns discharges into jumps through its wormhole.
+	@Nullable
+	private BlockPos corePos;
+	private boolean wormhole;
 
 	@Nullable
 	private List<Vec3> smoothBeamPath;
@@ -128,10 +133,44 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 		sync();
 	}
 
-	/** Called by a temporal discharger: spends the beam to rewind the area inside the ring. */
+	/** Called every tick by a temporal core that found this ring around it. */
+	public void linkCore(BlockPos core, boolean holdsHole) {
+		corePos = core;
+		if (holdsHole != wormhole) {
+			wormhole = holdsHole;
+			sync();
+		}
+	}
+
+	@Nullable
+	private TemporalChamberBlockEntity linkedCore() {
+		if (corePos == null || !level.isLoaded(corePos) || !ringContains(corePos)
+			|| !(level.getBlockEntity(corePos) instanceof TemporalChamberBlockEntity core))
+			return null;
+		return core;
+	}
+
+	/**
+	 * Called by a temporal discharger. With a black hole held in a core inside the ring, it sends the core's temporal
+	 * field back through the wormhole; otherwise it spends the beam to rewind the area inside the ring.
+	 */
 	public void discharge(BlockPos dischargerPos) {
 		if (level == null || level.isClientSide)
 			return;
+
+		TemporalChamberBlockEntity core = linkedCore();
+		if (core != null && core.holdsHole()) {
+			TemporalRecorder.Result result = core.jump();
+			lastDischarge = result.status();
+			if (result.status() == TemporalRecorder.Status.OK) {
+				lastRewindTicks = result.rewoundTicks();
+				lastRewindBlocks = -1;
+			} else {
+				level.playSound(null, dischargerPos, SoundEvents.DISPENSER_FAIL, SoundSource.BLOCKS, 1f, 0.8f);
+			}
+			sync();
+			return;
+		}
 
 		long reach = status == RingScan.Status.CLOSED ? Beam.rewindReachTicks(beam.getEnergy()) : 0;
 		TemporalRecorder.Result result = reach > 0
@@ -324,6 +363,7 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 			tag.putString("LastDischarge", lastDischarge.name());
 		tag.putLong("LastRewindTicks", lastRewindTicks);
 		tag.putInt("LastRewindBlocks", lastRewindBlocks);
+		tag.putBoolean("Wormhole", wormhole);
 		if (clientPacket)
 			tag.putLongArray("BeamPath", toLongs(beamPath));
 	}
@@ -347,6 +387,7 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 		lastDischarge = tag.contains("LastDischarge") ? parseDischarge(tag.getString("LastDischarge")) : null;
 		lastRewindTicks = tag.getLong("LastRewindTicks");
 		lastRewindBlocks = tag.getInt("LastRewindBlocks");
+		wormhole = tag.getBoolean("Wormhole");
 		if (clientPacket)
 			setBeamPath(fromLongs(tag.getLongArray("BeamPath")));
 	}
@@ -479,12 +520,20 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 		}
 
 		long reach = Beam.rewindReachTicks(beam.getEnergy());
-		if (reach > 0)
+		if (wormhole)
+			TBLang.translate("gui.goggles.rewind.wormhole")
+				.style(ChatFormatting.LIGHT_PURPLE)
+				.forGoggles(tooltip, 1);
+		else if (reach > 0)
 			TBLang.translate("gui.goggles.rewind.reach", TBLang.formatTicks(reach))
 				.style(ChatFormatting.GREEN)
 				.forGoggles(tooltip, 1);
 
-		if (lastDischarge == TemporalRecorder.Status.OK)
+		if (lastDischarge == TemporalRecorder.Status.OK && lastRewindBlocks < 0)
+			TBLang.translate("gui.goggles.rewind.last_jump", TBLang.formatTicks(lastRewindTicks))
+				.style(ChatFormatting.GRAY)
+				.forGoggles(tooltip, 1);
+		else if (lastDischarge == TemporalRecorder.Status.OK)
 			TBLang.translate("gui.goggles.rewind.last", TBLang.formatTicks(lastRewindTicks), lastRewindBlocks)
 				.style(ChatFormatting.GRAY)
 				.forGoggles(tooltip, 1);

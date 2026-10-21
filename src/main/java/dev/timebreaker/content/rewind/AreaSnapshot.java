@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 
 import com.simibubi.create.content.kinetics.base.IRotate;
 
@@ -62,11 +63,18 @@ public final class AreaSnapshot {
 
 	/** Puts the region back the way it was. Returns how many blocks changed. */
 	public int restore(Level level, RewindRegion region) {
+		return restore(level, region, pos -> true);
+	}
+
+	/** Puts the part of the region that passes the filter back the way it was. Returns how many blocks changed. */
+	public int restore(Level level, RewindRegion region, Predicate<BlockPos> within) {
 		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
 		List<BlockPos> changed = new ArrayList<>();
 
 		for (int i = 0; i < states.length; i++) {
 			region.setPos(i, pos);
+			if (!within.test(pos))
+				continue;
 			BlockState target = palette[states[i]];
 			BlockState current = level.getBlockState(pos);
 			if (isImmune(level, pos, current) || isImmune(level, pos, target))

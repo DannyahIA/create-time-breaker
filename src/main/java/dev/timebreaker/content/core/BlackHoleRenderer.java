@@ -65,6 +65,15 @@ public final class BlackHoleRenderer {
 			photonRing(glow, pose, center, worldCenter, radius);
 	}
 
+	/**
+	 * A bare horizon, for a sphere being sent through a wormhole: lensed like a hole of this Schwarzschild radius, with
+	 * its shadow drawn as a solid ball too, so nothing inside shows through even in front of its centre.
+	 */
+	public static void horizon(PoseStack poseStack, MultiBufferSource buffers, Vec3 center, Vec3 worldCenter, float radius) {
+		GravitationalLensing.submit(worldCenter, radius);
+		shadow(buffers.getBuffer(RenderType.debugQuads()), poseStack.last().pose(), center, radius * BlackHole.SHADOW_FACTOR);
+	}
+
 	/** The disc's outer edge, for placing things around it. */
 	public static float discOuterRadius(float mass) {
 		return BlackHole.schwarzschildRadius(mass) * DISC_OUTER_FACTOR;

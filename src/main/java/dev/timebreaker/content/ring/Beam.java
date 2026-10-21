@@ -15,6 +15,8 @@ public class Beam {
 	public static final float REWIND = 1500;
 	public static final float UNSTABLE = 4500;
 	public static final float DAY_ZERO = 7000;
+	/** Rest energy of a proton in MeV. The beam's energy reads as each proton's kinetic energy in MeV. */
+	public static final float PROTON_REST_ENERGY = 938.272f;
 
 	/** Energy gained per tick for each chronon of field. */
 	public static final float ACCELERATION_PER_FIELD = 0.0011f;
@@ -48,6 +50,11 @@ public class Beam {
 
 	private float energy;
 	private int instability;
+
+	/** How much slower the beam's protons age: γ = 1 + K/mc², for kinetic energy K. Level 1 is about 2.6, Day Zero 8.5. */
+	public static float lorentzFactor(float energy) {
+		return 1 + Math.max(0, energy) / PROTON_REST_ENERGY;
+	}
 
 	public static float effectiveField(float totalField, int segments) {
 		return Math.min(totalField, segments * MAX_FIELD_PER_SEGMENT);

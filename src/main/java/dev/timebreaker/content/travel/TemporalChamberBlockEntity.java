@@ -18,6 +18,7 @@ import dev.timebreaker.content.core.Containment;
 import dev.timebreaker.content.core.FallingSingularity;
 import dev.timebreaker.content.core.Gravity;
 import dev.timebreaker.content.core.Vessel;
+import dev.timebreaker.content.rewind.TemporalRecorder;
 import dev.timebreaker.content.ring.Beam;
 import dev.timebreaker.content.ring.ParticleInjectorBlockEntity;
 import dev.timebreaker.content.ring.RingLocator;
@@ -53,6 +54,9 @@ import net.minecraft.world.phys.Vec3;
  * stays trapped where it is, like a particle in a Penning trap, but nothing keeps it fed or clean any more: it
  * swallows the air and the blocks around it and grows, slowly, at the Eddington limit. Containment that can hold it
  * again recaptures it. If the ring's beam stops, or the hole outgrows what its field can hold, it falls.
+ *
+ * <p>A held hole also keeps a wormhole open, which makes the core a time machine ({@link TimeMachine}): a discharge
+ * at the ring's injector sends the core's temporal field back in time.
  */
 public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHaveGoggleInformation {
 	/** Mass a trip to Day Zero takes out of the hole: a stellar one. One pair of emitters at 128 RPM holds this much. */
@@ -66,6 +70,7 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 	private static final int SWALLOW_SAMPLES = 6;
 
 	private final BlackHole hole = new BlackHole();
+	private final TimeMachine timeMachine = new TimeMachine();
 	private Containment containment = Containment.NONE;
 	private Vessel vessel = Vessel.NONE;
 	private float capacity;
@@ -132,10 +137,13 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 			}
 		if (hole.getMass() > 0)
 			Gravity.pull(level, Vec3.atCenterOf(worldPosition), hole.getMass(), this::canReach);
+		boolean timeChanged = timeMachine.tick(level, worldPosition, holdsHole(), energy, capacity);
+		if (injector != null)
+			injector.linkCore(worldPosition, holdsHole());
 
 		Beam.Band nextBand = injector == null ? Beam.Band.NONE : injector.getBeamBand();
 		boolean nextFeeding = !loose && hole.getMass() > 0 && BlackHole.feedRate(energy) > 0;
-		boolean changed = Math.abs(hole.getMass() - syncedMass) >= 0.01f
+		boolean changed = timeChanged || Math.abs(hole.getMass() - syncedMass) >= 0.01f
 			|| capacity != syncedCapacity
 			|| vessel.state() != syncedVessel.state() || vessel.innerRadius() != syncedVessel.innerRadius()
 			|| !Objects.equals(vessel.leak(), syncedVessel.leak())
@@ -146,6 +154,22 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 		inRing = injector != null;
 		if (changed)
 			sync();
+	}
+
+	/** Whether the core holds a black hole in its containment, which keeps its wormhole open. */
+	public boolean holdsHole() {
+		return hole.getMass() > 0 && !loose;
+	}
+
+	/** Called by the ring's injector on a discharge: sends the temporal field back through the wormhole. */
+	public TemporalRecorder.Result jump() {
+		TemporalRecorder.Result result = timeMachine.jump(level, worldPosition, BlackHole.fieldRadius(hole.getMass()));
+		sync();
+		return result;
+	}
+
+	public TimeMachine getTimeMachine() {
+		return timeMachine;
 	}
 
 	/** Free space around the hole: up to the nearest emitter, or the vessel's wall. */
@@ -352,6 +376,7 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 		tag.putString("Band", band.name());
 		tag.putFloat("Capacity", capacity);
 		tag.putBoolean("Loose", loose);
+		tag.put("TimeMachine", timeMachine.write());
 		CompoundTag strengths = new CompoundTag();
 		CompoundTag distances = new CompoundTag();
 		for (Direction side : Direction.values()) {
@@ -381,6 +406,7 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 		}
 		capacity = tag.getFloat("Capacity");
 		loose = tag.getBoolean("Loose");
+		timeMachine.read(tag.getCompound("TimeMachine"), clientPacket);
 		CompoundTag strengths = tag.getCompound("Containment");
 		CompoundTag distances = tag.getCompound("Distances");
 		Map<Direction, Float> loadedStrengths = new EnumMap<>(Direction.class);
@@ -413,7 +439,44 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 			.forGoggles(tooltip);
 		addContainmentTooltip(tooltip);
 		addHoleTooltip(tooltip);
+		addTimeMachineTooltip(tooltip);
 		return true;
+	}
+
+	private void addTimeMachineTooltip(List<Component> tooltip) {
+		if (!holdsHole())
+			return;
+		TimeMachine machine = timeMachine;
+		long gap = machine.getGapTicks();
+		TBLang.translate("gui.goggles.core.wormhole", TBLang.formatTicks(gap), String.format("%.1f", machine.getGamma()))
+			.style(ChatFormatting.LIGHT_PURPLE)
+			.forGoggles(tooltip, 1);
+
+		switch (machine.getPhase()) {
+			case DEPARTING -> TBLang.translate("gui.goggles.core.jump.departing")
+				.style(ChatFormatting.AQUA)
+				.forGoggles(tooltip, 1);
+			case REWINDING -> TBLang.translate("gui.goggles.core.jump.rewinding", TBLang.formatTicks(machine.getReach()))
+				.style(ChatFormatting.AQUA)
+				.forGoggles(tooltip, 1);
+			case NONE -> {
+				long oldest = machine.getOldestSnapshot();
+				if (oldest < 0)
+					TBLang.translate("gui.goggles.core.wormhole.recording").style(ChatFormatting.GRAY).forGoggles(tooltip, 1);
+				else {
+					long recorded = level.getGameTime() - oldest;
+					TBLang.translate("gui.goggles.core.wormhole.reach", TBLang.formatTicks(Math.min(gap, recorded)),
+							TBLang.formatTicks(recorded))
+						.style(ChatFormatting.GRAY)
+						.forGoggles(tooltip, 1);
+				}
+				if (machine.getLastJumpBlocks() >= 0)
+					TBLang.translate("gui.goggles.core.jump.last", TBLang.formatTicks(machine.getLastJumpTicks()),
+							machine.getLastJumpBlocks())
+						.style(ChatFormatting.DARK_GRAY)
+						.forGoggles(tooltip, 1);
+			}
+		}
 	}
 
 	private void addContainmentTooltip(List<Component> tooltip) {
