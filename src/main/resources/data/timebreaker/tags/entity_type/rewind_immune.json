@@ -1,0 +1,6 @@
+{
+  "values": [
+    "timebreaker:falling_singularity",
+    { "id": "create:super_glue", "required": false }
+  ]
+}

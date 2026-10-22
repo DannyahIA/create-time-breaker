@@ -92,13 +92,13 @@ Código em `content/core/Wormhole.java` e `content/travel/TimeMachine.java`.
 - **Proteção cronológica** (Hawking e Thorne): a distância só cresce enquanto a máquina roda, então nada volta a antes de o buraco de minhoca abrir. Se o buraco negro some (evapora, se solta ou cai), o buraco de minhoca colapsa, e a distância e a gravação vão junto.
 - O **Dia Zero** continua sendo outro ramo (um universo irmão com a mesma seed), alcançado pelo buraco negro e não por essa máquina.
 
-**A área.** O núcleo grava a **esfera do campo temporal**, a que os três aros marcam, com o raio do campo na capacidade da contenção: até ~31 blocos, ~125 mil blocos. É um snapshot a cada 30 s, até 5 min, como o do anel. Mudar a capacidade muda a área e recomeça a gravação.
+**A área.** O núcleo grava no diário temporal (fase C) a **esfera do campo temporal**, a que os três aros marcam, com o raio do campo na capacidade da contenção, sem limite de tamanho. Guarda até 5 min, como o anel. Mudar a capacidade muda a área e recomeça a gravação.
 
 **O salto.** Com um buraco negro preso num núcleo dentro do anel, o Descarregador Temporal passa a mandar a esfera para trás, em vez de rebobinar o interior do anel. O salto alcança a gravação mais antiga dentro da distância entre as bocas e gasta essa distância. Sem buraco no núcleo, o rebobinar do Nível 1 continua como antes.
 1. **Partida (10 s).** O poço do campo se aprofunda.
    - **De fora**, um horizonte cresce sobre a esfera, com a lente gravitacional em volta, até ela sumir por completo.
    - **De dentro**, os relógios desaceleram em relação ao lado de fora. O céu corre cada vez mais rápido, até ~400 vezes no fim (o planeta de Miller), e a luz que chega de fora fica azulada.
-2. **Timelapse ao contrário.** Um clarão, e o campo volta pela própria gravação, do snapshot mais novo ao alvo, um a cada 0,4 s, com partículas de portal invertido.
+2. **Timelapse ao contrário.** Um clarão, e o campo toca o diário de trás para frente, cerca de 20 vezes mais rápido, com partículas de portal invertido: blocos se desmontam, mobs e jogadores andam de ré.
    - **De fora**, o horizonte encolhe revelando a área já no passado.
    - **De dentro**, o céu volta até a hora certa.
 3. Só o céu deste cliente é mexido: o tempo do servidor segue normal e retoma no fim.
@@ -227,7 +227,7 @@ O raio dos aros é onde os relógios andam ε mais devagar: R = rₛ / (2ε − 
 | Relógio atômico de césio | 0,05% | 1000 rₛ | 3000 | Tier IV |
 | Relógio óptico de rede | 0,01% | 5000 rₛ | 15000 | Tier V |
 
-Limite atual: a gravação ainda é a esfera inteira a cada snapshot, o que só vai até **39 blocos** de raio. Campos maiores aparecem nos aros e nos óculos, mas os saltos alcançam só os 39 blocos de dentro, e os óculos avisam. Para campos grandes, a gravação precisa passar a guardar só as seções de chunk que mudaram (cópia na escrita, por mixin em `LevelChunk.setBlockState`), em disco. Isso entra junto com a etapa 4, que precisa do mesmo para mover áreas grandes.
+O limite antigo de 39 blocos caiu com o diário temporal (fase C): a gravação custa o quanto muda, não o tamanho do campo, então os saltos alcançam o campo inteiro.
 
 ### Vidro conectado e leitura de fora (implementados)
 
@@ -323,20 +323,39 @@ Os óculos no injetor mostram energia atual e máxima, a faixa, a estabilidade n
 
 Código em `content/rewind`.
 
-- **Área**: todas as colunas dentro do anel (sem as colunas do próprio anel), de meio diâmetro abaixo a meio diâmetro acima dele (entre 4 e 16 blocos para cada lado). Limitada a 64³ blocos; anéis maiores mostram "área grande demais para gravar".
-- **Gravação**: enquanto o anel está fechado e tem campo, o injetor tira um snapshot da área a cada 30 segundos e guarda os últimos 10 (5 minutos). Cada snapshot guarda o estado de cada bloco (2 bytes por bloco) e os dados dos block entities (baús, fornalhas etc.).
-- **Descarregador Temporal**: bloco novo, encostado no injetor. Um pulso de redstone gasta o feixe inteiro e volta a área para o snapshot mais antigo dentro do alcance. Ele não conduz redstone, então a alavanca dele não liga a injeção.
+- **Área**: todas as colunas dentro do anel (sem as colunas do próprio anel), de meio diâmetro abaixo a meio diâmetro acima dele (entre 4 e 16 blocos para cada lado). Sem limite de tamanho.
+- **Gravação**: enquanto o anel está fechado, a área fica registrada no diário temporal (fase C), que guarda os últimos 5 minutos (configurável em `historyMinutes`).
+- **Descarregador Temporal**: bloco novo, encostado no injetor. Um pulso de redstone gasta o feixe inteiro e toca a área de trás para frente, até onde o alcance e o histórico deixam. Ele não conduz redstone, então a alavanca dele não liga a injeção.
 - **Alcance**: 30 segundos no início do Nível 1, crescendo até 5 minutos no começo da zona instável (e 5 minutos daí para cima).
 - **Imunes**: a própria máquina (tag `timebreaker:rewind_immune`, que modpacks podem estender), as máquinas giratórias do Create (não dá para reconstruir as redes cinéticas a partir de dados antigos) e blocos inquebráveis.
-- **O futuro apagado**: depois de rebobinar, os snapshots do momento restaurado em diante são descartados.
-- **Falhas**: sem energia suficiente, sem histórico, histórico antigo demais para o alcance ou área não carregada. O descarregador faz um clique de falha e os óculos mostram o motivo.
+- **O futuro apagado**: depois de rebobinar, o que o diário anotou dentro da área entre o alvo e o momento do rebobinar é apagado.
+- **Falhas**: sem energia suficiente, sem histórico (menos de 1 s gravado) ou um rebobinar já em andamento. O descarregador faz um clique de falha e os óculos mostram o motivo.
 
-Limitações conhecidas (v1):
+As limitações da primeira versão (histórico só na memória, entidades que não voltavam, baús que derrubavam o conteúdo e a duplicação pelo inventário) foram resolvidas pelo diário temporal: quem está dentro volta com o inventário de antes.
 
-- O histórico fica só na memória. Some ao descarregar o chunk ou reiniciar o servidor, e recomeça quando o anel muda.
-- Entidades (mobs, itens no chão, jogadores) não voltam no tempo. Um bloco restaurado em cima de um jogador pode prendê-lo.
-- Baús que não existiam no snapshot derrubam o conteúdo quando somem.
-- **Duplicação**: rebobinar restaura blocos e baús, mas não o inventário do jogador. Dá para minerar, rebobinar e minerar de novo. O custo é a energia do feixe (um anel de Nível 1 com cavidades RF girando). Decidir se isso é aceitável ou se precisa de regra extra, por exemplo uma recarga ou restaurar só blocos destruídos.
+### Fase C: diário temporal, timelapse e os dois modos de voltar (diário, timelapse e modo 1 implementados)
+
+Inspirado no Flash: correr para trás no tempo e ver tudo voltar. Muda a base da gravação e acrescenta um segundo modo.
+
+**Diário em vez de fotos.** A gravação deixa de tirar uma foto da área a cada 30 s e passa a anotar o que muda, num diário por dimensão (`TimeJournal`), salvo em disco com o mundo:
+- **Blocos**: cada mudança (posição, estado antigo, dados do block entity antigo, tick), capturada por mixin em `LevelChunk.setBlockState`. Pega tudo: jogador, água, pistão, explosão. O custo depende de quanto muda, não do tamanho da área, então o limite de 39 blocos cai.
+- **Baús e outros block entities**: quando mudam por dentro (mixin em `setChanged`), o conteúdo anterior é anotado a cada 5 s.
+- **Entidades**: trilha de posição a cada 2 ticks; quem nasce e quem morre ou some (com os dados, para voltar vivo); o estado de cada uma a cada 5 s.
+- **Jogadores**: trilha, inventário, vida, fome e experiência.
+- As áreas gravadas ficam registradas no diário, então a gravação continua mesmo com o chunk da máquina descarregado. Uma área só volta até o momento em que começou a ser gravada sem interrupção.
+
+**Timelapse.** Voltar toca o diário de trás para frente, acelerado (cerca de 20 vezes, de 2 a 15 s): os blocos se desmontam na ordem inversa, os mobs andam de ré, quem morreu levanta, quem nasceu some. Os mobs ficam sem IA enquanto voltam.
+
+**Modo 1: rebobinar a área** (Nível 1 e salto da etapa 3). Tudo dentro da área volta, inclusive mobs, itens no chão e os jogadores lá dentro, com o inventário. Isso acaba com a duplicação de antes.
+
+**Modo 2: voltar no tempo** (o do Flash, fase seguinte). O contrário: o mundo carregado num raio configurável volta, e a bolha da máquina fica no presente. Quem está dentro chega ao passado com tudo e lembrando. Regras:
+- **O inventário do viajante nunca muda.**
+- **Paradoxo**: o que o próprio viajante fez dentro da janela continua feito. Os blocos que ele minerou ou colocou, os mobs que ele matou, os itens que pegou e os baús que mexeu não voltam. O resto do mundo volta. Assim ninguém duplica nada nem perde o que carrega.
+- **Custo**: o salto gasta massa do buraco negro proporcional a quantas mudanças desfaz.
+- Outros jogadores no raio voltam junto (um config do servidor pode poupá-los).
+- **Ecos**: depois de voltar, a trilha do "eu do passado" vira um eco translúcido que refaz o caminho daqueles minutos, como as cópias do Flash.
+
+Imunes, como antes: a própria máquina (`rewind_immune`), as peças giratórias do Create e as contraptions.
 
 ## Dia Zero (implementado)
 
@@ -364,6 +383,18 @@ O cordão de até 5 minutos é provisório: não faz sentido o jogador ir e volt
 
 1. **Viagem de área**: os três aros do buraco negro delimitam uma esfera, e tudo dentro dela vai junto para o Dia Zero (etapas 3 e 4).
 2. **Viagem pessoal com Armadura Sintonizada**: o jogador constrói uma armadura sintonizada com a máquina do tempo. Com ela, ele pode ir ao Dia Zero e voltar. Quem vai sem ela fica preso lá, e só sai construindo uma máquina no Dia Zero ou morrendo.
+
+### Etapa 4: viagem de área com a dobra (planejada)
+
+- **Os aros precisam envolver a máquina inteira** (anel, injetor, núcleo, emissores e vaso). Se alguma peça fica fora, os óculos mostram onde e o salto não sai.
+- **A dobra**, como o salto para o hiperespaço:
+  1. O horizonte cresce sobre a esfera (já existe na etapa 3).
+  2. No limite, a esfera é puxada para a garganta do buraco de minhoca, que é um ponto: os blocos encolhem em direção ao núcleo, cada vez mais brilhantes. O cliente desenha uma cópia da área, como o Create faz com as contraptions, enquanto os blocos reais saem.
+  3. Clarão e onda de choque.
+  4. No destino, o inverso: um ponto de luz no lugar do núcleo explode para fora e a área se desdobra.
+- **No presente fica uma cratera esférica.**
+- Entidades e jogadores dentro da esfera vão junto, nas mesmas posições. A máquina vai junto, então a volta é ligá-la de novo lá (precisa de massa no buraco) e o cordão deixa de existir.
+- **Eras** (depois): a máquina de Morris–Thorne–Yurtsever só alcança tempos depois de existir. Ela grava cópias dos chunks em volta (por exemplo, uma por dia de jogo) numa dimensão do passado, e a viagem escolhe a era. O Dia Zero continua sendo a era 0, o mundo pela seed.
 
 ### Paradoxos
 
@@ -424,12 +455,12 @@ Endgame. A máquina vai junto com o jogador, então não existe contador nem ris
 - [x] Visual próprio do acelerador: pixel art e modelos 3D gerados por script, com prévia isométrica e validador
 - [ ] Volante nos emissores: segura o buraco alguns segundos se a rotação cair (proposta)
 - [ ] Gravímetro: medir o buraco de fora, com Display Link e comparador (proposta)
-- [ ] Gravação por seções que mudaram, para campos acima de 39 blocos (junto com a etapa 4)
 - [ ] Etapa 4: levar a área, Âncora e controles
 - [ ] Armadura Sintonizada: viagem pessoal de ida e volta ao Dia Zero; sem ela, o jogador fica preso lá (substitui o cordão de 5 minutos)
 - [ ] Medidor do anel: bloco no estilo do stressômetro do Create, que observa a tubulação e mede o raio do acelerador e do feixe
 - [ ] Integração com o Create: Display Link (energia do feixe, diâmetro, massa, tier), comparadores e o resto das peças de informação do Create funcionando com os blocos novos
-- [ ] Fase C: ecos e rebobinar animado
+- [x] Fase C.1: diário temporal (blocos, block entities, entidades e jogadores, em disco), timelapse e modo 1 (área), sem limite de tamanho (com GameTests)
+- [ ] Fase C.2: modo 2 (viajante, com paradoxo e custo) e ecos
 - [ ] Paradoxos: envelhecimento e causalidade
 - [ ] Fraturas
 - [ ] Motor de navio (depende do Sable)

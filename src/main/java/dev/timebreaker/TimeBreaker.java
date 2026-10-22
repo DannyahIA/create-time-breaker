@@ -8,6 +8,7 @@ import com.simibubi.create.foundation.item.ItemDescription;
 import com.simibubi.create.foundation.item.KineticStats;
 import com.simibubi.create.foundation.item.TooltipModifier;
 
+import dev.timebreaker.content.rewind.TimeJournal;
 import dev.timebreaker.content.travel.TemporalTravel;
 import net.createmod.catnip.lang.FontHelper;
 import net.minecraft.resources.ResourceLocation;
@@ -41,6 +42,7 @@ public class TimeBreaker {
 		TBEffects.register(modEventBus);
 
 		NeoForge.EVENT_BUS.addListener(TemporalTravel::onPlayerTick);
+		TimeJournal.listen(NeoForge.EVENT_BUS);
 	}
 
 	public static ResourceLocation asResource(String path) {

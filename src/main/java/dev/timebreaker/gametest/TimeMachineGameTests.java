@@ -2,8 +2,8 @@ package dev.timebreaker.gametest;
 
 import dev.timebreaker.TimeBreaker;
 import dev.timebreaker.content.core.Wormhole;
-import dev.timebreaker.content.rewind.AreaSnapshot;
-import dev.timebreaker.content.rewind.RewindRegion;
+import dev.timebreaker.content.rewind.RewindPlayback;
+import dev.timebreaker.content.rewind.TemporalArea;
 import dev.timebreaker.content.rewind.TemporalRecorder;
 import dev.timebreaker.content.ring.Beam;
 import net.minecraft.core.BlockPos;
@@ -51,42 +51,39 @@ public class TimeMachineGameTests {
 
 	@GameTest(template = EMPTY)
 	public static void fieldRegionIsABall(GameTestHelper helper) {
-		RewindRegion ball = RewindRegion.sphere(helper.getLevel(), helper.absolutePos(new BlockPos(4, 1, 4)), 2);
+		BlockPos center = helper.absolutePos(new BlockPos(4, 1, 4));
+		TemporalArea ball = TemporalArea.Ball.around(center, 2);
+		int inside = 0;
+		for (BlockPos pos : BlockPos.betweenClosed(center.offset(-3, -3, -3), center.offset(3, 3, 3)))
+			if (ball.contains(pos))
+				inside++;
 		// Lattice points with x² + y² + z² ≤ 4: 1 + 6 + 12 + 8 + 6.
-		helper.assertTrue(ball != null && ball.size() == 33, "A ball of radius 2 should hold 33 blocks, got " + (ball == null ? 0 : ball.size()));
-		helper.assertTrue(RewindRegion.sphere(helper.getLevel(), BlockPos.ZERO, 64) == null, "Too big to record");
+		helper.assertTrue(inside == 33, "A ball of radius 2 should hold 33 blocks, got " + inside);
 		helper.succeed();
 	}
 
-	@GameTest(template = EMPTY)
-	public static void jumpStepsBackNewestFirst(GameTestHelper helper) {
+	@GameTest(template = EMPTY, timeoutTicks = 200)
+	public static void jumpGoesBackOnlyWithinTheField(GameTestHelper helper) {
 		BlockPos center = helper.absolutePos(new BlockPos(4, 1, 4));
 		BlockPos near = new BlockPos(5, 1, 4);
 		BlockPos far = new BlockPos(7, 1, 4);
-		TemporalRecorder recorder = new TemporalRecorder();
-		recorder.setArea("test", () -> RewindRegion.sphere(helper.getLevel(), center, 3));
+		TemporalRecorder recorder = new TemporalRecorder("test field", center);
+		recorder.setArea(helper.getLevel(), "ball", () -> TemporalArea.Ball.around(center, 3));
 
-		recorder.tick(helper.getLevel(), 0, true);
-		helper.setBlock(near, Blocks.STONE);
-		helper.setBlock(far, Blocks.STONE);
-		recorder.tick(helper.getLevel(), TemporalRecorder.SNAPSHOT_INTERVAL, true);
-		recorder.tick(helper.getLevel(), 2L * TemporalRecorder.SNAPSHOT_INTERVAL, true);
-
-		long now = 2L * TemporalRecorder.SNAPSHOT_INTERVAL + 100;
-		TemporalRecorder.Frames frames = recorder.framesBack(helper.getLevel(), now, TemporalRecorder.SNAPSHOT_INTERVAL + 200);
-		helper.assertTrue(frames.status() == TemporalRecorder.Status.OK && frames.frames().size() == 2,
-			"Two snapshots lie within reach, got " + frames.status() + " with " + frames.frames().size());
-		helper.assertTrue(frames.frames().get(0).getGameTime() > frames.frames().get(1).getGameTime(), "Newest comes first");
-		helper.assertTrue(frames.rewoundTicks() == TemporalRecorder.SNAPSHOT_INTERVAL + 100, "Goes back to the oldest one within reach");
-		helper.assertTrue(recorder.framesBack(helper.getLevel(), now, 50).status() == TemporalRecorder.Status.OUT_OF_REACH,
-			"A gap shorter than the newest snapshot's age reaches nothing");
-
-		// The first snapshot, from before the stones, restored only within two blocks of the centre.
-		TemporalRecorder.Frames all = recorder.framesBack(helper.getLevel(), now, now);
-		AreaSnapshot first = all.frames().get(all.frames().size() - 1);
-		first.restore(helper.getLevel(), recorder.getRegion(), pos -> pos.distSqr(center) <= 4);
-		helper.assertBlockPresent(Blocks.AIR, near);
-		helper.assertBlockPresent(Blocks.STONE, far);
-		helper.succeed();
+		helper.startSequence()
+			.thenIdle(TemporalRecorder.MIN_HISTORY + 5)
+			.thenExecute(() -> {
+				helper.setBlock(near, Blocks.STONE);
+				helper.setBlock(far, Blocks.STONE);
+			})
+			.thenIdle(5)
+			// The field reaches two blocks out now, though three were recorded.
+			.thenExecute(() -> recorder.rewind(helper.getLevel(), 600, TemporalArea.Ball.around(center, 2)))
+			.thenExecuteAfter(RewindPlayback.MIN_TICKS + 5, () -> {
+				helper.assertBlockPresent(Blocks.AIR, near);
+				helper.assertBlockPresent(Blocks.STONE, far);
+				recorder.stop(helper.getLevel());
+			})
+			.thenSucceed();
 	}
 }

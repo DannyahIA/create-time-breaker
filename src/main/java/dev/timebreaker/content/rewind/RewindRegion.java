@@ -3,87 +3,48 @@ package dev.timebreaker.content.rewind;
 import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.Deque;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
 import org.jetbrains.annotations.Nullable;
 
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
-import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 
 /**
- * A volume that can be recorded and rewound, as a list of block positions. Two shapes:
+ * The areas machines rewind. Two shapes:
  * <ul>
  *   <li>a ring's: every column strictly inside the ring, from half the ring's diameter below it to half its diameter
  *       above it. The ring's own columns are left out, so the machine never rewinds itself;</li>
  *   <li>a ball, for a core's temporal field.</li>
  * </ul>
+ * The journal's cost goes with how much changes, not with how big the area is, so neither has a size limit.
  */
 public final class RewindRegion {
 	public static final int MIN_HALF_HEIGHT = 4;
 	public static final int MAX_HALF_HEIGHT = 16;
-	/** Keeps ten snapshots of the largest region around 5 MB. */
-	public static final int MAX_VOLUME = 64 * 64 * 64;
 
-	private final long[] positions;
-	private final int columnCount;
-	private final Set<Long> chunks = new HashSet<>();
+	private RewindRegion() {}
 
-	private RewindRegion(long[] positions, int columnCount) {
-		this.positions = positions;
-		this.columnCount = columnCount;
-		for (long position : positions)
-			chunks.add(ChunkPos.asLong(BlockPos.getX(position) >> 4, BlockPos.getZ(position) >> 4));
-	}
-
-	/** Returns null when the ring encloses nothing or the region would be too large to record. */
+	/** Returns null when the ring encloses nothing. */
 	@Nullable
-	public static RewindRegion fromRing(Level level, List<BlockPos> segments, int diameter) {
+	public static TemporalArea fromRing(Level level, List<BlockPos> segments, int diameter) {
 		if (segments.isEmpty())
 			return null;
 		long[] interior = interiorColumns(segments);
 		if (interior.length == 0)
 			return null;
-
 		int ringY = segments.get(0).getY();
 		int halfHeight = Mth.clamp(diameter / 2, MIN_HALF_HEIGHT, MAX_HALF_HEIGHT);
-		while (halfHeight > MIN_HALF_HEIGHT && (long) interior.length * (2 * halfHeight + 1) > MAX_VOLUME)
-			halfHeight--;
-		if ((long) interior.length * (2 * halfHeight + 1) > MAX_VOLUME)
-			return null;
-
 		int minY = Math.max(level.getMinBuildHeight(), ringY - halfHeight);
 		int maxY = Math.min(level.getMaxBuildHeight() - 1, ringY + halfHeight);
-		int height = maxY - minY + 1;
-		long[] positions = new long[interior.length * height];
-		for (int i = 0; i < positions.length; i++) {
-			long column = interior[i / height];
-			positions[i] = BlockPos.asLong(BlockPos.getX(column), minY + i % height, BlockPos.getZ(column));
-		}
-		return new RewindRegion(positions, interior.length);
+		return TemporalArea.Columns.of(new LongOpenHashSet(interior), minY, maxY);
 	}
 
-	/** Every block within radius of center, inside the build height. Null if it would be too large to record. */
-	@Nullable
-	public static RewindRegion sphere(Level level, BlockPos center, int radius) {
-		if (radius < 0 || 4 / 3.0 * Math.PI * radius * radius * radius > MAX_VOLUME)
-			return null;
-		long[] positions = new long[(2 * radius + 1) * (2 * radius + 1) * (2 * radius + 1)];
-		Set<Long> columns = new HashSet<>();
-		int count = 0;
-		for (int dx = -radius; dx <= radius; dx++)
-			for (int dz = -radius; dz <= radius; dz++)
-				for (int dy = -radius; dy <= radius; dy++) {
-					int y = center.getY() + dy;
-					if (dx * dx + dy * dy + dz * dz > radius * radius || y < level.getMinBuildHeight() || y >= level.getMaxBuildHeight())
-						continue;
-					positions[count++] = BlockPos.asLong(center.getX() + dx, y, center.getZ() + dz);
-					columns.add(BlockPos.asLong(center.getX() + dx, 0, center.getZ() + dz));
-				}
-		return new RewindRegion(Arrays.copyOf(positions, count), columns.size());
+	/** Every block within radius of center. */
+	public static TemporalArea sphere(BlockPos center, int radius) {
+		return TemporalArea.Ball.around(center, radius);
 	}
 
 	/** Flood fills the ring's bounding box from outside; whatever the fill can't reach is inside the ring. */
@@ -130,24 +91,5 @@ public final class RewindRegion {
 			if (!blocked[cell] && !outside[cell])
 				interior[count++] = BlockPos.asLong(cell % width + minX - 1, 0, cell / width + minZ - 1);
 		return Arrays.copyOf(interior, count);
-	}
-
-	public int size() {
-		return positions.length;
-	}
-
-	public int columnCount() {
-		return columnCount;
-	}
-
-	public void setPos(int index, BlockPos.MutableBlockPos pos) {
-		pos.set(positions[index]);
-	}
-
-	public boolean isLoaded(Level level) {
-		for (long chunk : chunks)
-			if (!level.hasChunk(ChunkPos.getX(chunk), ChunkPos.getZ(chunk)))
-				return false;
-		return true;
 	}
 }

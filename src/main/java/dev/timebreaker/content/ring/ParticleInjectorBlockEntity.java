@@ -12,8 +12,11 @@ import com.simibubi.create.foundation.blockEntity.SmartBlockEntity;
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
 
 import dev.timebreaker.TBLang;
+import dev.timebreaker.content.rewind.RewindPlayback;
 import dev.timebreaker.content.rewind.RewindRegion;
+import dev.timebreaker.content.rewind.TemporalArea;
 import dev.timebreaker.content.rewind.TemporalRecorder;
+import dev.timebreaker.content.rewind.TimeJournal;
 import dev.timebreaker.content.travel.TemporalChamberBlockEntity;
 import dev.timebreaker.content.travel.TemporalTravel;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
@@ -55,15 +58,16 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 	private float syncedEnergy;
 	private boolean syncedInjecting;
 
-	// Server only: history of the area inside the ring, for rewinding.
-	private final TemporalRecorder recorder = new TemporalRecorder();
+	// Server only: the ring's hold on the time journal, for rewinding the area inside it.
+	private final TemporalRecorder recorder;
 	private boolean recording;
-	private boolean regionTooLarge;
-	private long oldestSnapshotTime = -1;
+	private long recordingSince = -1;
+	private boolean rewinding;
 	@Nullable
 	private TemporalRecorder.Status lastDischarge;
 	private long lastRewindTicks;
 	private int lastRewindBlocks;
+	private boolean lastWasJump;
 	// A core inside the ring holding a black hole turns discharges into jumps through its wormhole.
 	@Nullable
 	private BlockPos corePos;
@@ -85,6 +89,7 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 	public ParticleInjectorBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
 		super(type, pos, state);
 		setLazyTickRate(20);
+		recorder = new TemporalRecorder("injector", pos);
 	}
 
 	@Override
@@ -169,15 +174,23 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 		return shedFraction;
 	}
 
-	/** The ring records the area inside it for as long as it is closed and its RF cavities push a field. */
+	/** The ring records the area inside it for as long as it is closed; a rewind plays out over a few seconds. */
 	private void tickRecorder() {
-		boolean nowRecording = status == RingScan.Status.CLOSED && totalField > 0 && recorder.hasRegion();
-		boolean historyChanged = recorder.tick(level, level.getGameTime(), nowRecording);
-		long oldest = recorder.getOldestSnapshotTime();
-		if (!historyChanged && nowRecording == recording && oldest == oldestSnapshotTime)
+		// Ponder's virtual worlds tick the machine too, but have no journal.
+		if (!(level instanceof ServerLevel serverLevel))
+			return;
+		boolean nowRecording = recorder.hasArea();
+		long since = recorder.since(serverLevel);
+		boolean nowRewinding = recorder.isRewinding();
+		if (nowRewinding && level.getGameTime() % 4 == 0)
+			rewindEffects(serverLevel);
+		if (rewinding && !nowRewinding && !lastWasJump && recorder.getPlayback() != null)
+			lastRewindBlocks = recorder.getPlayback().changedBlocks();
+		if (nowRecording == recording && since == recordingSince && nowRewinding == rewinding)
 			return;
 		recording = nowRecording;
-		oldestSnapshotTime = oldest;
+		recordingSince = since;
+		rewinding = nowRewinding;
 		sync();
 	}
 
@@ -212,7 +225,7 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 			lastDischarge = result.status();
 			if (result.status() == TemporalRecorder.Status.OK) {
 				lastRewindTicks = result.rewoundTicks();
-				lastRewindBlocks = -1;
+				lastWasJump = true;
 			} else {
 				level.playSound(null, dischargerPos, SoundEvents.DISPENSER_FAIL, SoundSource.BLOCKS, 1f, 0.8f);
 			}
@@ -221,9 +234,9 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 		}
 
 		long reach = status == RingScan.Status.CLOSED ? Beam.rewindReachTicks(beam.getEnergy()) : 0;
-		TemporalRecorder.Result result = reach > 0
-			? recorder.rewind(level, level.getGameTime(), reach)
-			: new TemporalRecorder.Result(TemporalRecorder.Status.NO_ENERGY, 0, 0);
+		TemporalRecorder.Result result = reach > 0 && level instanceof ServerLevel serverLevel
+			? recorder.rewind(serverLevel, reach)
+			: new TemporalRecorder.Result(TemporalRecorder.Status.NO_ENERGY, 0);
 		lastDischarge = result.status();
 
 		if (result.status() != TemporalRecorder.Status.OK) {
@@ -234,24 +247,25 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 
 		beam.reset();
 		lastRewindTicks = result.rewoundTicks();
-		lastRewindBlocks = result.changedBlocks();
-		oldestSnapshotTime = recorder.getOldestSnapshotTime();
-		rewindEffects();
+		lastRewindBlocks = 0;
+		lastWasJump = false;
+		level.playSound(null, worldPosition, SoundEvents.BEACON_DEACTIVATE, SoundSource.BLOCKS, 2f, 0.5f);
 		sync();
 	}
 
-	private void rewindEffects() {
-		if (!(level instanceof ServerLevel serverLevel))
+	/** Reversed portal sparks across the area while it plays back. */
+	private void rewindEffects(ServerLevel serverLevel) {
+		RewindPlayback playback = recorder.getPlayback();
+		if (playback == null)
 			return;
-		serverLevel.playSound(null, worldPosition, SoundEvents.BEACON_DEACTIVATE, SoundSource.BLOCKS, 2f, 0.5f);
-		RewindRegion region = recorder.getRegion();
-		if (region == null)
-			return;
-		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-		for (int i = 0; i < 60; i++) {
-			region.setPos(level.random.nextInt(region.size()), pos);
-			serverLevel.sendParticles(ParticleTypes.REVERSE_PORTAL, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
-				4, 0.3, 0.3, 0.3, 0.05);
+		TemporalArea area = playback.area();
+		AABB box = area.bounds();
+		for (int i = 0; i < 16; i++) {
+			double x = Mth.lerp(level.random.nextDouble(), box.minX, box.maxX);
+			double y = Mth.lerp(level.random.nextDouble(), box.minY, box.maxY);
+			double z = Mth.lerp(level.random.nextDouble(), box.minZ, box.maxZ);
+			if (area.contains(x, y, z))
+				serverLevel.sendParticles(ParticleTypes.REVERSE_PORTAL, x, y, z, 3, 0.3, 0.3, 0.3, 0.05);
 		}
 	}
 
@@ -286,14 +300,17 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 				quench();
 			pathChanged = !beamPath.equals(scan.segments());
 			setBeamPath(scan.segments());
-			recorder.setRing(level, scan.segments(), scan.diameter());
+			if (level instanceof ServerLevel serverLevel) {
+				if (scan.status() == RingScan.Status.CLOSED)
+					recorder.setRing(serverLevel, scan.segments(), scan.diameter());
+				else
+					recorder.setArea(serverLevel, null, () -> null);
+			}
 			if (pathChanged)
 				ringInterior = beamPath.isEmpty() ? new LongOpenHashSet() : new LongOpenHashSet(RewindRegion.interiorColumns(beamPath));
 		}
 
-		boolean tooLarge = scan.status() == RingScan.Status.CLOSED && !recorder.hasRegion();
 		boolean changed = pathChanged
-			|| regionTooLarge != tooLarge
 			|| status != scan.status()
 			|| segmentCount != scan.segments().size()
 			|| diameter != scan.diameter()
@@ -311,7 +328,6 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 		phaseSync = scan.phaseSync();
 		reversedCavities = scan.reversedCavities();
 		problem = scan.problem();
-		regionTooLarge = tooLarge;
 		changed |= !ports.equals(scan.ports()) || recoveryCount != scan.recoveryCavities().size();
 		recoveryCavities = scan.recoveryCavities();
 		recoveryCount = recoveryCavities.size();
@@ -389,8 +405,10 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 	@Override
 	public void destroy() {
 		super.destroy();
-		if (level instanceof ServerLevel serverLevel)
+		if (level instanceof ServerLevel serverLevel) {
+			recorder.stop(serverLevel);
 			TemporalTravel.strandTravellers(serverLevel.getServer(), level.dimension(), worldPosition);
+		}
 	}
 
 	@Override
@@ -409,12 +427,13 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 		tag.putInt("Instability", beam.getInstability());
 		tag.putBoolean("Injecting", injecting);
 		tag.putBoolean("Recording", recording);
-		tag.putBoolean("RegionTooLarge", regionTooLarge);
-		tag.putLong("OldestSnapshot", oldestSnapshotTime);
+		tag.putLong("RecordingSince", recordingSince);
+		tag.putBoolean("Rewinding", rewinding);
 		if (lastDischarge != null)
 			tag.putString("LastDischarge", lastDischarge.name());
 		tag.putLong("LastRewindTicks", lastRewindTicks);
 		tag.putInt("LastRewindBlocks", lastRewindBlocks);
+		tag.putBoolean("LastWasJump", lastWasJump);
 		tag.putBoolean("Wormhole", wormhole);
 		tag.putInt("RecoveryCavities", recoveryCount);
 		tag.putLongArray("LightPorts", toLongs(ports));
@@ -437,11 +456,12 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 		beam.load(tag.getFloat("Energy"), tag.getInt("Instability"));
 		injecting = tag.getBoolean("Injecting");
 		recording = tag.getBoolean("Recording");
-		regionTooLarge = tag.getBoolean("RegionTooLarge");
-		oldestSnapshotTime = tag.contains("OldestSnapshot") ? tag.getLong("OldestSnapshot") : -1;
+		recordingSince = tag.contains("RecordingSince") ? tag.getLong("RecordingSince") : -1;
+		rewinding = tag.getBoolean("Rewinding");
 		lastDischarge = tag.contains("LastDischarge") ? parseDischarge(tag.getString("LastDischarge")) : null;
 		lastRewindTicks = tag.getLong("LastRewindTicks");
 		lastRewindBlocks = tag.getInt("LastRewindBlocks");
+		lastWasJump = tag.getBoolean("LastWasJump");
 		wormhole = tag.getBoolean("Wormhole");
 		recoveryCount = tag.getInt("RecoveryCavities");
 		ports = fromLongs(tag.getLongArray("LightPorts"));
@@ -560,19 +580,16 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 		TBLang.translate("gui.goggles.rewind")
 			.forGoggles(tooltip);
 
-		if (regionTooLarge) {
-			TBLang.translate("gui.goggles.rewind.too_large")
-				.style(ChatFormatting.GOLD)
+		if (rewinding)
+			TBLang.translate("gui.goggles.rewind.playing")
+				.style(ChatFormatting.LIGHT_PURPLE)
 				.forGoggles(tooltip, 1);
-			return;
-		}
-
 		if (!recording) {
 			TBLang.translate("gui.goggles.rewind.paused")
 				.style(ChatFormatting.DARK_GRAY)
 				.forGoggles(tooltip, 1);
 		} else {
-			long recorded = oldestSnapshotTime < 0 ? 0 : level.getGameTime() - oldestSnapshotTime;
+			long recorded = recordingSince < 0 ? 0 : Math.min(level.getGameTime() - recordingSince, TimeJournal.historyTicks());
 			TBLang.translate("gui.goggles.rewind.history", TBLang.formatTicks(recorded))
 				.style(ChatFormatting.GRAY)
 				.forGoggles(tooltip, 1);
@@ -588,7 +605,7 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 				.style(ChatFormatting.GREEN)
 				.forGoggles(tooltip, 1);
 
-		if (lastDischarge == TemporalRecorder.Status.OK && lastRewindBlocks < 0)
+		if (lastDischarge == TemporalRecorder.Status.OK && lastWasJump)
 			TBLang.translate("gui.goggles.rewind.last_jump", TBLang.formatTicks(lastRewindTicks))
 				.style(ChatFormatting.GRAY)
 				.forGoggles(tooltip, 1);

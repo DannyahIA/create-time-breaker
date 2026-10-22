@@ -22,6 +22,7 @@ import dev.timebreaker.content.core.FieldRegulatorBlockEntity;
 import dev.timebreaker.content.core.Gravity;
 import dev.timebreaker.content.core.Vessel;
 import dev.timebreaker.content.rewind.TemporalRecorder;
+import dev.timebreaker.content.rewind.TimeJournal;
 import dev.timebreaker.content.ring.Beam;
 import dev.timebreaker.content.ring.ParticleInjectorBlockEntity;
 import dev.timebreaker.content.ring.RingLocator;
@@ -75,7 +76,7 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 	private static final int SWALLOW_SAMPLES = 6;
 
 	private final BlackHole hole = new BlackHole();
-	private final TimeMachine timeMachine = new TimeMachine();
+	private final TimeMachine timeMachine;
 	private Containment containment = Containment.NONE;
 	private Vessel vessel = Vessel.NONE;
 	private float capacity;
@@ -111,6 +112,7 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 
 	public TemporalChamberBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
 		super(type, pos, state);
+		timeMachine = new TimeMachine(pos);
 	}
 
 	@Override
@@ -158,9 +160,9 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 		float previousRadius = fieldRadius;
 		FieldClock previousClock = clock;
 		updateField();
-		int recordRadius = (int) Math.ceil(Math.min(TimeMachine.MAX_RECORD_RADIUS,
-			Math.min(TBServerConfig.maxFieldRadius(), BlackHole.fieldRadius(capacity, clock.precision))));
-		boolean timeChanged = timeMachine.tick(level, worldPosition, holdsHole(), energy, recordRadius)
+		int recordRadius = (int) Math.ceil(Math.min(TBServerConfig.maxFieldRadius(), BlackHole.fieldRadius(capacity, clock.precision)));
+		// Ponder's virtual worlds tick the core too, but have no journal.
+		boolean timeChanged = level instanceof ServerLevel serverLevel && timeMachine.tick(serverLevel, worldPosition, holdsHole(), energy, recordRadius)
 			|| Math.abs(fieldRadius - previousRadius) >= 0.25f || clock != previousClock;
 		if (injector != null)
 			injector.linkCore(worldPosition, holdsHole());
@@ -201,7 +203,9 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 
 	/** Called by the ring's injector on a discharge: sends the temporal field back through the wormhole. */
 	public TemporalRecorder.Result jump() {
-		TemporalRecorder.Result result = timeMachine.jump(level, worldPosition, Math.min(fieldRadius, TimeMachine.MAX_RECORD_RADIUS));
+		if (!(level instanceof ServerLevel serverLevel))
+			return new TemporalRecorder.Result(TemporalRecorder.Status.NO_REGION, 0);
+		TemporalRecorder.Result result = timeMachine.jump(serverLevel, worldPosition, fieldRadius);
 		sync();
 		return result;
 	}
@@ -317,6 +321,8 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 	@Override
 	public void destroy() {
 		super.destroy();
+		if (level instanceof ServerLevel serverLevel)
+			timeMachine.stop(serverLevel);
 		// Breaking the core frees whatever it was holding.
 		if (level instanceof ServerLevel && hole.getMass() > 0)
 			breach();
@@ -536,11 +542,11 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 				.style(ChatFormatting.AQUA)
 				.forGoggles(tooltip, 1);
 			case NONE -> {
-				long oldest = machine.getOldestSnapshot();
-				if (oldest < 0)
+				long since = machine.getRecordingSince();
+				if (since < 0)
 					TBLang.translate("gui.goggles.core.wormhole.recording").style(ChatFormatting.GRAY).forGoggles(tooltip, 1);
 				else {
-					long recorded = level.getGameTime() - oldest;
+					long recorded = Math.min(level.getGameTime() - since, TimeJournal.historyTicks());
 					TBLang.translate("gui.goggles.core.wormhole.reach", TBLang.formatTicks(Math.min(gap, recorded)),
 							TBLang.formatTicks(recorded))
 						.style(ChatFormatting.GRAY)
@@ -671,10 +677,6 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 			TBLang.translate("gui.goggles.core.field.no_lock", TBLang.translate(fittedClock.langKey()).component(),
 					TBLang.translate(fittedClock.minTier.langKey()).component())
 				.style(ChatFormatting.GOLD)
-				.forGoggles(tooltip, 1);
-		if (fieldRadius > TimeMachine.MAX_RECORD_RADIUS)
-			TBLang.translate("gui.goggles.core.field.jump_reach", TimeMachine.MAX_RECORD_RADIUS)
-				.style(ChatFormatting.DARK_GRAY)
 				.forGoggles(tooltip, 1);
 	}
 
