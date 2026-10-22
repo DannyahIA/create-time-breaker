@@ -43,6 +43,8 @@ IRON = ramp('2b2b2e', '353438', '3f3e42', '444444', '494848', '4f4f4f', '595858'
 GLASS = ramp('7baeb7', '8bc1cd', 'a8d0d9', 'd0eae9', 'f4fbfb')
 # The mod's own: time-energy crystal.
 VIOLET = ramp('24163f', '3a2368', '53348f', '6d48b8', '8862d6', 'a482ec', 'c3a8f8', 'e2d4ff', 'f6f0ff')
+# The same crystal tuned for travelling back: the world goes, the bubble stays.
+BLUE = ramp('10203f', '1b3468', '27508f', '3a6fb8', '5590d6', '78b0ec', 'a3cdf8', 'd4e8ff', 'f0f8ff')
 
 
 class Canvas:
@@ -243,6 +245,8 @@ def textures():
 
     crystal('crystal', VIOLET)
     crystal('crystal_dim', [VIOLET[0]] + VIOLET[:-1])
+    crystal('crystal_blue', BLUE)
+    crystal('crystal_blue_dim', [BLUE[0]] + BLUE[:-1])
 
     # Glass lens: pale blue round a white-hot middle.
     c = Canvas()
@@ -278,7 +282,7 @@ def cube(frm, to, tex, skip=(), glow=(), uv=None):
 
 TEXTURES = {k: 'timebreaker:block/accel/' + k for k in
             ['andesite', 'andesite_casing', 'brass', 'brass_casing', 'brass_band', 'copper', 'copper_band', 'coil', 'iron',
-             'pipe', 'pipe_window', 'pipe_inner', 'rim_end', 'crystal', 'crystal_dim', 'lens']}
+             'pipe', 'pipe_window', 'pipe_inner', 'rim_end', 'crystal', 'crystal_dim', 'crystal_blue', 'crystal_blue_dim', 'lens']}
 
 
 def model(name, elements, particle='iron', extra=None):
@@ -443,18 +447,22 @@ def build_models():
     ] + [cube((x, 14, z), (x + 1, 16, z + 1), 'brass') for x in (5, 10) for z in (6, 11)], particle='brass')
 
     # Temporal discharger: an andesite plinth, a copper coil column with brass rings, a crystal that lights when fired.
-    def discharger(powered):
+    def discharger(powered, travel):
         return [
             cube((0, 0, 0), (16, 3, 16), {'all': 'andesite', 'up': 'andesite_casing'}),
             cube((5, 3, 5), (11, 11, 11), 'coil'),
             cube((4, 4, 4), (12, 5, 12), 'brass'),
             cube((4, 9, 4), (12, 10, 12), 'brass'),
             cube((4, 11, 4), (12, 12.5, 12), 'brass'),
-            cube((5, 12.5, 5), (11, 16, 11), 'crystal' if powered else 'crystal_dim', glow=('all',) if powered else ()),
+            cube((5, 12.5, 5), (11, 16, 11), ('crystal_blue' if travel else 'crystal') + ('' if powered else '_dim'),
+                 glow=('all',) if powered else ()),
         ]
 
-    model('temporal_discharger', discharger(False), particle='andesite')
-    model('temporal_discharger_powered', discharger(True), particle='andesite')
+    # Set to travel back, the crystal is blue.
+    for travel in (False, True):
+        for powered in (False, True):
+            name = 'temporal_discharger' + ('_travel' if travel else '') + ('_powered' if powered else '')
+            model(name, discharger(powered, travel), particle='andesite')
 
     # Temporal core: an open brass frame with crystal corners, so the hole shows inside.
     corners = [cube((x, y, z), (x + 2, y + 2, z + 2), 'crystal', glow=('all',)) for x in (0, 14) for y in (0, 14) for z in (0, 14)]
@@ -492,6 +500,10 @@ def build_states():
     state('dipole', {'multipart': dipole})
 
     state('quadrupole', {'variants': {f'axis={a}': dict({'model': 'timebreaker:block/quadrupole'}, **along[a]) for a in 'zx'}})
+    state('temporal_discharger', {'variants': {
+        f'powered={str(p).lower()},travel={str(t).lower()}':
+            {'model': 'timebreaker:block/temporal_discharger' + ('_travel' if t else '') + ('_powered' if p else '')}
+        for p in (False, True) for t in (False, True)}})
     for cavity in ['rf_cavity', 'recovery_cavity']:
         variants = {}
         for a in 'zx':

@@ -164,6 +164,10 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 		// Ponder's virtual worlds tick the core too, but have no journal.
 		boolean timeChanged = level instanceof ServerLevel serverLevel && timeMachine.tick(serverLevel, worldPosition, holdsHole(), energy, recordRadius)
 			|| Math.abs(fieldRadius - previousRadius) >= 0.25f || clock != previousClock;
+		// A trip back spends the hole that sends it.
+		float owed = timeMachine.takeMassOwed();
+		if (owed > 0 && hole.spend(owed))
+			hawkingFlash();
 		if (injector != null)
 			injector.linkCore(worldPosition, holdsHole());
 
@@ -202,10 +206,10 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 	}
 
 	/** Called by the ring's injector on a discharge: sends the temporal field back through the wormhole. */
-	public TemporalRecorder.Result jump() {
+	public TemporalRecorder.Result jump(boolean travel) {
 		if (!(level instanceof ServerLevel serverLevel))
 			return new TemporalRecorder.Result(TemporalRecorder.Status.NO_REGION, 0);
-		TemporalRecorder.Result result = timeMachine.jump(serverLevel, worldPosition, fieldRadius);
+		TemporalRecorder.Result result = timeMachine.jump(serverLevel, worldPosition, fieldRadius, travel, hole.getMass());
 		sync();
 		return result;
 	}
@@ -538,7 +542,8 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 			case DEPARTING -> TBLang.translate("gui.goggles.core.jump.departing")
 				.style(ChatFormatting.AQUA)
 				.forGoggles(tooltip, 1);
-			case REWINDING -> TBLang.translate("gui.goggles.core.jump.rewinding", TBLang.formatTicks(machine.getReach()))
+			case REWINDING -> TBLang.translate(machine.isTravelling() ? "gui.goggles.core.jump.travelling" : "gui.goggles.core.jump.rewinding",
+					TBLang.formatTicks(machine.getReach()))
 				.style(ChatFormatting.AQUA)
 				.forGoggles(tooltip, 1);
 			case NONE -> {
@@ -552,7 +557,12 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 						.style(ChatFormatting.GRAY)
 						.forGoggles(tooltip, 1);
 				}
-				if (machine.getLastJumpBlocks() >= 0)
+				if (machine.getLastJumpBlocks() >= 0 && machine.wasLastJumpTravel())
+					TBLang.translate("gui.goggles.core.jump.last_trip", TBLang.formatTicks(machine.getLastJumpTicks()),
+							machine.getLastJumpBlocks(), String.format("%.2f", machine.getLastJumpMass()))
+						.style(ChatFormatting.DARK_GRAY)
+						.forGoggles(tooltip, 1);
+				else if (machine.getLastJumpBlocks() >= 0)
 					TBLang.translate("gui.goggles.core.jump.last", TBLang.formatTicks(machine.getLastJumpTicks()),
 							machine.getLastJumpBlocks())
 						.style(ChatFormatting.DARK_GRAY)

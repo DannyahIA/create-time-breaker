@@ -30,8 +30,10 @@ import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -43,6 +45,11 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
+import net.neoforged.neoforge.event.entity.item.ItemTossEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
+import net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
@@ -85,8 +92,8 @@ public final class TimeJournal extends SavedData {
 
 	public record Watch(TemporalArea area, long since) {}
 
-	/** A block that changed at tick, and what was there before. */
-	public record BlockChange(long tick, long pos, BlockState old, @Nullable CompoundTag oldContents) {}
+	/** A block that changed at tick, what was there before, and the player who changed it if one did. */
+	public record BlockChange(long tick, long pos, BlockState old, @Nullable CompoundTag oldContents, @Nullable UUID actor) {}
 
 	/** A block entity whose contents changed by tick, and what it held before. */
 	public record ContentsChange(long tick, long pos, CompoundTag old) {}
@@ -96,8 +103,14 @@ public final class TimeJournal extends SavedData {
 		REMOVED
 	}
 
-	/** An entity that appeared, or died or went away, at tick; a removed one keeps its data to come back with. */
-	public record EntityEvent(long tick, UUID id, EventKind kind, Vec3 at, @Nullable CompoundTag data) {}
+	/**
+	 * An entity that appeared, or died or went away, at tick, and the player who brought that about if one did. A
+	 * removed one keeps its data to come back with.
+	 */
+	public record EntityEvent(long tick, UUID id, EventKind kind, Vec3 at, @Nullable CompoundTag data, @Nullable UUID actor) {}
+
+	/** A player opening a block entity at tick, a chest say: whatever it holds from then on is down to them. */
+	public record Touch(long tick, long pos, UUID actor) {}
 
 	public record StateFrame(long tick, CompoundTag data) {}
 
@@ -108,12 +121,18 @@ public final class TimeJournal extends SavedData {
 	private final ArrayDeque<BlockChange> blocks = new ArrayDeque<>();
 	private final ArrayDeque<ContentsChange> contents = new ArrayDeque<>();
 	private final ArrayDeque<EntityEvent> events = new ArrayDeque<>();
+	private final ArrayDeque<Touch> touches = new ArrayDeque<>();
 	private final Map<UUID, Track> tracks = new HashMap<>();
 	private final Map<UUID, List<StateFrame>> states = new HashMap<>();
 	// Not saved: block entity data as last seen, to tell what a change replaced, and the ones that reported changes.
 	private final Map<Long, CompoundTag> knownContents = new HashMap<>();
 	private final LongSet dirtyContents = new LongOpenHashSet();
 	private final List<RewindPlayback> playbacks = new ArrayList<>();
+	// Not saved: the players doing something this tick and where they stand, to tell who changed what, and the entities a
+	// player is taking, throwing or killing.
+	private final Map<UUID, Vec3> acting = new HashMap<>();
+	private long actingTick = -1;
+	private final Map<UUID, UUID> entityActors = new HashMap<>();
 	@Nullable
 	private AABB watchedBounds;
 
@@ -141,6 +160,17 @@ public final class TimeJournal extends SavedData {
 				levelTick(level);
 		});
 		bus.addListener((EntityJoinLevelEvent event) -> entityJoined(event.getEntity(), event.loadedFromDisk()));
+		bus.addListener((PlayerInteractEvent.RightClickBlock event) -> playerActed(event.getEntity(), event.getPos()));
+		bus.addListener((PlayerInteractEvent.LeftClickBlock event) -> playerActed(event.getEntity(), null));
+		bus.addListener((PlayerInteractEvent.RightClickItem event) -> playerActed(event.getEntity(), null));
+		bus.addListener((PlayerInteractEvent.EntityInteract event) -> playerActed(event.getEntity(), null));
+		bus.addListener((BlockEvent.BreakEvent event) -> playerActed(event.getPlayer(), null));
+		bus.addListener((ItemEntityPickupEvent.Pre event) -> entityHandled(event.getItemEntity(), event.getPlayer()));
+		bus.addListener((ItemTossEvent event) -> entityHandled(event.getEntity(), event.getPlayer()));
+		bus.addListener((LivingDropsEvent event) -> {
+			if (event.getSource().getEntity() instanceof Player killer)
+				event.getDrops().forEach(drop -> entityHandled(drop, killer));
+		});
 		bus.addListener((EntityLeaveLevelEvent event) -> entityLeft(event.getEntity()));
 		bus.addListener((ChunkEvent.Load event) -> {
 			if (event.getLevel() instanceof ServerLevel level && event.getChunk() instanceof LevelChunk chunk)
@@ -263,7 +293,7 @@ public final class TimeJournal extends SavedData {
 			knownContents.remove(pos.asLong());
 			dirtyContents.remove(pos.asLong());
 		}
-		blocks.addLast(new BlockChange(level.getGameTime(), pos.asLong(), old, oldContents));
+		blocks.addLast(new BlockChange(level.getGameTime(), pos.asLong(), old, oldContents, actorNear(level.getGameTime(), Vec3.atCenterOf(pos))));
 		if (blocks.size() > MAX_BLOCK_CHANGES) {
 			blocks.removeFirst();
 			// What came before the dropped change can't be reached any more.
@@ -282,13 +312,58 @@ public final class TimeJournal extends SavedData {
 			journal.dirtyContents.add(pos.asLong());
 	}
 
+	/** A player is doing something this tick: what changes around them is down to them. */
+	private static void playerActed(Player player, @Nullable BlockPos used) {
+		if (!(player instanceof ServerPlayer serverPlayer))
+			return;
+		TimeJournal journal = WATCHING.get(serverPlayer.serverLevel());
+		if (journal == null)
+			return;
+		long now = serverPlayer.serverLevel().getGameTime();
+		if (journal.actingTick != now) {
+			journal.acting.clear();
+			journal.actingTick = now;
+		}
+		journal.acting.put(player.getUUID(), player.position());
+		if (used != null && serverPlayer.serverLevel().getBlockEntity(used) != null && journal.records(used)) {
+			journal.touches.addLast(new Touch(now, used.asLong(), player.getUUID()));
+			journal.setDirty();
+		}
+	}
+
+	/** A player is taking, throwing or killing for an entity: its coming or going is down to them. */
+	private static void entityHandled(Entity entity, Player player) {
+		if (player instanceof ServerPlayer serverPlayer && WATCHING.get(serverPlayer.serverLevel()) instanceof TimeJournal journal)
+			journal.entityActors.put(entity.getUUID(), player.getUUID());
+	}
+
+	/** The player acting this tick nearest to at, within reach, if any: the one who made a change there. */
+	@Nullable
+	private UUID actorNear(long now, Vec3 at) {
+		if (actingTick != now)
+			return null;
+		UUID nearest = null;
+		double best = 8 * 8;
+		for (Map.Entry<UUID, Vec3> entry : acting.entrySet()) {
+			double distance = entry.getValue().distanceToSqr(at);
+			if (distance <= best) {
+				best = distance;
+				nearest = entry.getKey();
+			}
+		}
+		return nearest;
+	}
+
 	/** An entity entered the level: noted if it was born inside an area, rather than loaded with its chunk. */
 	private static void entityJoined(Entity entity, boolean loadedFromDisk) {
 		if (loadedFromDisk || !(entity.level() instanceof ServerLevel level) || entity instanceof Player || RewindPlayback.isImmune(entity))
 			return;
 		TimeJournal journal = WATCHING.get(level);
 		if (journal != null && journal.records(entity.getX(), entity.getY(), entity.getZ())) {
-			journal.events.addLast(new EntityEvent(level.getGameTime(), entity.getUUID(), EventKind.APPEARED, entity.position(), null));
+			long now = level.getGameTime();
+			UUID actor = journal.entityActors.remove(entity.getUUID());
+			journal.events.addLast(new EntityEvent(now, entity.getUUID(), EventKind.APPEARED, entity.position(), null,
+				actor != null ? actor : journal.actorNear(now, entity.position())));
 			journal.setDirty();
 		}
 	}
@@ -302,8 +377,11 @@ public final class TimeJournal extends SavedData {
 			return;
 		TimeJournal journal = WATCHING.get(level);
 		if (journal != null && journal.records(entity.getX(), entity.getY(), entity.getZ())) {
+			UUID actor = journal.entityActors.remove(entity.getUUID());
+			if (actor == null && entity instanceof LivingEntity living && living.getKillCredit() instanceof Player killer)
+				actor = killer.getUUID();
 			journal.events.addLast(new EntityEvent(level.getGameTime(), entity.getUUID(), EventKind.REMOVED, entity.position(),
-				entityState(entity)));
+				entityState(entity), actor));
 			journal.setDirty();
 		}
 	}
@@ -332,6 +410,7 @@ public final class TimeJournal extends SavedData {
 			sampleEntities(level, now, now % STATE_INTERVAL == 0);
 		if (now % STATE_INTERVAL == 0)
 			noteDirtyContents(level, now);
+		entityActors.clear();
 	}
 
 	private void sampleEntities(ServerLevel level, long now, boolean noteStates) {
@@ -415,6 +494,10 @@ public final class TimeJournal extends SavedData {
 			events.removeFirst();
 			pruned = true;
 		}
+		while (!touches.isEmpty() && touches.getFirst().tick() < cutoff) {
+			touches.removeFirst();
+			pruned = true;
+		}
 		if (cutoff % STATE_INTERVAL == 0) {
 			tracks.values().removeIf(track -> track.pruneBefore(cutoff));
 			// Keep the last state before the cutoff: it's the state at the cutoff.
@@ -475,7 +558,16 @@ public final class TimeJournal extends SavedData {
 	 * returned playback.
 	 */
 	public RewindPlayback rewind(ServerLevel level, TemporalArea area, long target) {
-		RewindPlayback playback = RewindPlayback.start(level, this, area, target);
+		return play(prepare(level, RewindPlayback.Scope.area(area), target));
+	}
+
+	/** Works out what going back to target would undo, without starting: to see what it costs first. */
+	public RewindPlayback prepare(ServerLevel level, RewindPlayback.Scope scope, long target) {
+		return new RewindPlayback(level, this, scope, target);
+	}
+
+	public RewindPlayback play(RewindPlayback playback) {
+		playback.begin();
 		playbacks.add(playback);
 		return playback;
 	}
@@ -493,6 +585,10 @@ public final class TimeJournal extends SavedData {
 		return newestFirst(events, event -> event.tick() > target && area.contains(event.at()));
 	}
 
+	List<Touch> touchesSince(long target, TemporalArea area) {
+		return newestFirst(touches, touch -> touch.tick() > target && area.contains(touch.pos()));
+	}
+
 	private static <T> List<T> newestFirst(ArrayDeque<T> entries, Predicate<T> wanted) {
 		List<T> found = new ArrayList<>();
 		for (Iterator<T> it = entries.descendingIterator(); it.hasNext(); ) {
@@ -505,9 +601,16 @@ public final class TimeJournal extends SavedData {
 
 	/** Where an entity was at tick, or the earliest place known if the track starts later. Null if never tracked. */
 	@Nullable
-	public Sample positionAt(UUID id, long tick) {
+	public Sample positionAt(UUID id, double tick) {
 		Track track = tracks.get(id);
 		return track == null ? null : track.at(tick);
+	}
+
+	/** A copy of where an entity went between from and to, or null if it was never tracked. */
+	@Nullable
+	Track trackBetween(UUID id, long from, long to) {
+		Track track = tracks.get(id);
+		return track == null ? null : track.slice(from, to);
 	}
 
 	/** An entity's or player's state as of tick, or the earliest one noted if they were first seen later. */
@@ -529,10 +632,12 @@ public final class TimeJournal extends SavedData {
 	 * Erases what happened inside area between target and from: after a rewind it's a future that no longer happened.
 	 * What the area's block entities hold now is where their next changes start from.
 	 */
-	void eraseFuture(ServerLevel level, TemporalArea area, long target, long from, Collection<UUID> rewound) {
-		blocks.removeIf(change -> change.tick() > target && change.tick() <= from && area.contains(change.pos()));
+	void eraseFuture(ServerLevel level, TemporalArea area, long target, long from, Collection<UUID> rewound, Set<UUID> travellers) {
+		blocks.removeIf(change -> change.tick() > target && change.tick() <= from && area.contains(change.pos())
+			&& (change.actor() == null || !travellers.contains(change.actor())));
 		contents.removeIf(change -> change.tick() > target && change.tick() <= from && area.contains(change.pos()));
-		events.removeIf(event -> event.tick() > target && event.tick() <= from && area.contains(event.at()));
+		events.removeIf(event -> event.tick() > target && event.tick() <= from && area.contains(event.at())
+			&& (event.actor() == null || !travellers.contains(event.actor())));
 		for (UUID id : rewound) {
 			Track track = tracks.get(id);
 			if (track != null)
@@ -574,11 +679,18 @@ public final class TimeJournal extends SavedData {
 		long[] ticks = new long[blocks.size()];
 		long[] positions = new long[blocks.size()];
 		int[] stateIds = new int[blocks.size()];
+		int[] actorIds = new int[blocks.size()];
+		Object2IntOpenHashMap<UUID> actorIndex = new Object2IntOpenHashMap<>();
+		ListTag actors = new ListTag();
 		ListTag blockContents = new ListTag();
 		int i = 0;
 		for (BlockChange change : blocks) {
 			ticks[i] = change.tick();
 			positions[i] = change.pos();
+			actorIds[i] = change.actor() == null ? -1 : actorIndex.computeIfAbsent(change.actor(), id -> {
+				actors.add(NbtUtils.createUUID((UUID) id));
+				return actors.size() - 1;
+			});
 			stateIds[i] = paletteIndex.computeIfAbsent(change.old(), state -> {
 				palette.add(NbtUtils.writeBlockState((BlockState) state));
 				return palette.size() - 1;
@@ -596,6 +708,8 @@ public final class TimeJournal extends SavedData {
 		blockTag.putLongArray("Ticks", ticks);
 		blockTag.putLongArray("Pos", positions);
 		blockTag.putIntArray("State", stateIds);
+		blockTag.putIntArray("Actor", actorIds);
+		blockTag.put("Actors", actors);
 		blockTag.put("Contents", blockContents);
 		tag.put("Blocks", blockTag);
 
@@ -620,9 +734,21 @@ public final class TimeJournal extends SavedData {
 			entry.putDouble("Z", event.at().z);
 			if (event.data() != null)
 				entry.put("Data", event.data());
+			if (event.actor() != null)
+				entry.putUUID("A", event.actor());
 			eventList.add(entry);
 		}
 		tag.put("Events", eventList);
+
+		ListTag touchList = new ListTag();
+		for (Touch touch : touches) {
+			CompoundTag entry = new CompoundTag();
+			entry.putLong("T", touch.tick());
+			entry.putLong("P", touch.pos());
+			entry.putUUID("A", touch.actor());
+			touchList.add(entry);
+		}
+		tag.put("Touches", touchList);
 
 		ListTag trackList = new ListTag();
 		tracks.forEach((id, track) -> {
@@ -665,11 +791,17 @@ public final class TimeJournal extends SavedData {
 		long[] ticks = blockTag.getLongArray("Ticks");
 		long[] positions = blockTag.getLongArray("Pos");
 		int[] stateIds = blockTag.getIntArray("State");
+		int[] actorIds = blockTag.getIntArray("Actor");
+		List<UUID> actors = new ArrayList<>();
+		for (Tag actor : blockTag.getList("Actors", Tag.TAG_INT_ARRAY))
+			actors.add(NbtUtils.loadUUID(actor));
 		Map<Integer, CompoundTag> blockContents = new HashMap<>();
 		for (Tag entry : blockTag.getList("Contents", Tag.TAG_COMPOUND))
 			blockContents.put(((CompoundTag) entry).getInt("I"), ((CompoundTag) entry).getCompound("Data"));
-		for (int i = 0; i < ticks.length && i < positions.length && i < stateIds.length; i++)
-			journal.blocks.addLast(new BlockChange(ticks[i], positions[i], palette.get(stateIds[i]), blockContents.get(i)));
+		for (int i = 0; i < ticks.length && i < positions.length && i < stateIds.length; i++) {
+			UUID actor = i < actorIds.length && actorIds[i] >= 0 && actorIds[i] < actors.size() ? actors.get(actorIds[i]) : null;
+			journal.blocks.addLast(new BlockChange(ticks[i], positions[i], palette.get(stateIds[i]), blockContents.get(i), actor));
+		}
 
 		for (Tag entry : tag.getList("BlockEntities", Tag.TAG_COMPOUND)) {
 			CompoundTag change = (CompoundTag) entry;
@@ -680,7 +812,11 @@ public final class TimeJournal extends SavedData {
 			EventKind kind = event.getString("Kind").equals(EventKind.REMOVED.name()) ? EventKind.REMOVED : EventKind.APPEARED;
 			journal.events.addLast(new EntityEvent(event.getLong("T"), event.getUUID("Id"), kind,
 				new Vec3(event.getDouble("X"), event.getDouble("Y"), event.getDouble("Z")),
-				event.contains("Data") ? event.getCompound("Data") : null));
+				event.contains("Data") ? event.getCompound("Data") : null, event.hasUUID("A") ? event.getUUID("A") : null));
+		}
+		for (Tag entry : tag.getList("Touches", Tag.TAG_COMPOUND)) {
+			CompoundTag touch = (CompoundTag) entry;
+			journal.touches.addLast(new Touch(touch.getLong("T"), touch.getLong("P"), touch.getUUID("A")));
 		}
 		for (Tag entry : tag.getList("Tracks", Tag.TAG_COMPOUND))
 			journal.tracks.put(((CompoundTag) entry).getUUID("Id"), Track.read((CompoundTag) entry));
@@ -726,9 +862,12 @@ public final class TimeJournal extends SavedData {
 			size++;
 		}
 
-		/** The latest sample at or before tick, or the first one if tick comes before them all. */
+		/**
+		 * Where the entity was at tick, or the first sample if tick comes before them all. Between two samples taken one
+		 * round apart it's somewhere in between; a longer gap means it stood still until the later one.
+		 */
 		@Nullable
-		Sample at(long tick) {
+		Sample at(double tick) {
 			if (size == 0)
 				return null;
 			int low = 0, high = size - 1, found = 0;
@@ -741,7 +880,45 @@ public final class TimeJournal extends SavedData {
 					high = mid - 1;
 				}
 			}
+			int next = found + 1;
+			if (next < size && ticks[found] <= tick && ticks[next] - ticks[found] <= TRACK_INTERVAL) {
+				float t = (float) ((tick - ticks[found]) / (ticks[next] - ticks[found]));
+				return new Sample(Mth.lerp(t, places[found * 3], places[next * 3]), Mth.lerp(t, places[found * 3 + 1], places[next * 3 + 1]),
+					Mth.lerp(t, places[found * 3 + 2], places[next * 3 + 2]), Mth.rotLerp(t, turns[found * 2], turns[next * 2]),
+					Mth.lerp(t, turns[found * 2 + 1], turns[next * 2 + 1]));
+			}
 			return new Sample(places[found * 3], places[found * 3 + 1], places[found * 3 + 2], turns[found * 2], turns[found * 2 + 1]);
+		}
+
+		/** A copy of the stretch between from and to, with where it was at from to start, for an echo to walk again. */
+		Track slice(long from, long to) {
+			Track slice = new Track();
+			Sample start = at(from);
+			if (start != null)
+				slice.add(from, start);
+			for (int i = 0; i < size; i++)
+				if (ticks[i] > from && ticks[i] <= to)
+					slice.add(ticks[i], new Sample(places[i * 3], places[i * 3 + 1], places[i * 3 + 2], turns[i * 2], turns[i * 2 + 1]));
+			return slice;
+		}
+
+		private void add(long tick, Sample at) {
+			if (size == ticks.length) {
+				ticks = Arrays.copyOf(ticks, size * 2);
+				places = Arrays.copyOf(places, size * 6);
+				turns = Arrays.copyOf(turns, size * 4);
+			}
+			ticks[size] = tick;
+			places[size * 3] = at.x();
+			places[size * 3 + 1] = at.y();
+			places[size * 3 + 2] = at.z();
+			turns[size * 2] = at.yRot();
+			turns[size * 2 + 1] = at.xRot();
+			size++;
+		}
+
+		int size() {
+			return size;
 		}
 
 		/** Drops samples before cutoff, keeping the last of them: it says where the entity was at the cutoff. */

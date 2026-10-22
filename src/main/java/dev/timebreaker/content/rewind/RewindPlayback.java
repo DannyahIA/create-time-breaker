@@ -9,10 +9,14 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import org.jetbrains.annotations.Nullable;
+
 import com.simibubi.create.content.contraptions.AbstractContraptionEntity;
 import com.simibubi.create.content.kinetics.base.IRotate;
 
+import dev.timebreaker.TBServerConfig;
 import dev.timebreaker.TBTags;
+import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import net.minecraft.core.BlockPos;
@@ -34,21 +38,43 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * One rewind under way: an area's journal played backwards as a time-lapse, {@link #SPEED} times faster than it
- * happened. Blocks come apart in the reverse of the order they were built, mobs walk back along their tracks with their
- * AI held, whatever died gets up and whatever was born goes. At the end everything in the area, the players in it
- * included, is as it was at the target: their inventories, health and hunger too, so nothing can be had twice. The
- * future that no longer happened is then wiped from the journal.
+ * One rewind under way: an area's journal played backwards as a time-lapse, a few times faster than it happened
+ * ({@code rewindSpeed} in the server config). Blocks come apart in the reverse of the order they were built, mobs walk
+ * back along their tracks with their AI held, whatever died gets up and whatever was born goes. At the end everything in
+ * the area, the players in it included, is as it was at the target: their inventories, health and hunger too, so
+ * nothing can be had twice. The future that no longer happened is then wiped from the journal.
+ *
+ * <p>Going back in time the other way round (see {@link Scope}), travellers are left out: they keep everything, and
+ * whatever they did since the target stays done.
  */
 public final class RewindPlayback {
-	public static final int SPEED = 20;
 	public static final int MIN_TICKS = 40;
-	public static final int MAX_TICKS = 300;
+	public static final int MAX_TICKS = 600;
+
+	/**
+	 * What a rewind sends back. Rewinding an area, everything in it goes back, players too. Travelling back, the world
+	 * around a core goes back and the players in its bubble are the travellers: they keep all they have, and whatever
+	 * they did since the target stays done (the blocks they broke or placed, the mobs they killed, the items they picked
+	 * up or threw, the containers they opened), so nothing can be lost or had twice.
+	 *
+	 * @param rewindPlayers whether players other than the travellers go back too
+	 */
+	public record Scope(TemporalArea area, Set<UUID> travellers, boolean rewindPlayers) {
+		public static Scope area(TemporalArea area) {
+			return new Scope(area, Set.of(), true);
+		}
+
+		/** Whether whoever it is travels; nobody in particular never does. */
+		public boolean isTraveller(@Nullable UUID id) {
+			return id != null && travellers.contains(id);
+		}
+	}
 	// Neighbour updates and drops are skipped while restoring; neighbours get one update pass at the end.
 	private static final int RESTORE_FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS;
 
 	private final ServerLevel level;
 	private final TimeJournal journal;
+	private final Scope scope;
 	private final TemporalArea area;
 	private final long from;
 	private final long target;
@@ -67,29 +93,61 @@ public final class RewindPlayback {
 	private int elapsed;
 	private boolean done;
 
-	private RewindPlayback(ServerLevel level, TimeJournal journal, TemporalArea area, long target) {
+	RewindPlayback(ServerLevel level, TimeJournal journal, Scope scope, long target) {
 		this.level = level;
 		this.journal = journal;
-		this.area = area;
+		this.scope = scope;
+		this.area = scope.area();
 		this.from = level.getGameTime();
 		this.target = target;
 		this.duration = durationFor(from - target);
-		blockSteps = journal.blockChangesSince(target, area);
-		contentsSteps = journal.contentsChangesSince(target, area);
-		eventSteps = journal.eventsSince(target, area);
+		Set<UUID> travellers = scope.travellers();
+		List<TimeJournal.BlockChange> blocks = journal.blockChangesSince(target, area);
+		List<TimeJournal.ContentsChange> contents = journal.contentsChangesSince(target, area);
+		List<TimeJournal.EntityEvent> events = journal.eventsSince(target, area);
+		if (!travellers.isEmpty()) {
+			// Where a traveller changed a block, what came before their change stays as they found it.
+			Long2LongOpenHashMap travellerChanged = new Long2LongOpenHashMap();
+			for (TimeJournal.BlockChange change : blocks)
+				if (scope.isTraveller(change.actor()))
+					travellerChanged.put(change.pos(), Math.max(change.tick(), travellerChanged.getOrDefault(change.pos(), Long.MIN_VALUE)));
+			blocks = blocks.stream()
+				.filter(change -> !scope.isTraveller(change.actor())
+					&& change.tick() > travellerChanged.getOrDefault(change.pos(), Long.MIN_VALUE))
+				.toList();
+			LongSet travellerOpened = new LongOpenHashSet();
+			for (TimeJournal.Touch touch : journal.touchesSince(target, area))
+				if (scope.isTraveller(touch.actor()))
+					travellerOpened.add(touch.pos());
+			contents = contents.stream().filter(change -> !travellerOpened.contains(change.pos())).toList();
+			events = events.stream().filter(event -> !scope.isTraveller(event.actor())).toList();
+		}
+		blockSteps = blocks;
+		contentsSteps = contents;
+		eventSteps = events;
 	}
 
-	static RewindPlayback start(ServerLevel level, TimeJournal journal, TemporalArea area, long target) {
-		RewindPlayback playback = new RewindPlayback(level, journal, area, target);
-		playback.loadChunks();
-		for (Entity entity : level.getEntities((Entity) null, area.bounds(), entity -> area.contains(entity.position()) && !isImmune(entity)))
-			playback.follow(entity);
-		return playback;
+	/** Starts playing: loads what it will touch and takes hold of whatever moves in the area. */
+	void begin() {
+		loadChunks();
+		for (Entity entity : level.getEntities((Entity) null, area.bounds(), this::goesBack))
+			follow(entity);
+	}
+
+	private boolean goesBack(Entity entity) {
+		if (!area.contains(entity.position()) || isImmune(entity) || scope.travellers().contains(entity.getUUID()))
+			return false;
+		return scope.rewindPlayers() || !(entity instanceof Player);
 	}
 
 	/** How long a rewind of span ticks takes to play back. */
 	public static int durationFor(long span) {
-		return (int) Mth.clamp(span / SPEED, MIN_TICKS, MAX_TICKS);
+		return (int) Mth.clamp(span / TBServerConfig.rewindSpeed(), MIN_TICKS, MAX_TICKS);
+	}
+
+	/** How many changes the rewind undoes: what going back costs. */
+	public int changeCount() {
+		return blockSteps.size() + contentsSteps.size() + eventSteps.size();
 	}
 
 	/** Everything the playback will touch has to be loaded: a change can only have happened in a loaded chunk. */
@@ -107,7 +165,7 @@ public final class RewindPlayback {
 		if (done)
 			return true;
 		elapsed++;
-		long cursor = elapsed >= duration ? target : from - (from - target) * elapsed / duration;
+		double cursor = elapsed >= duration ? target : from - (from - target) * (double) elapsed / duration;
 		playBackTo(cursor);
 		if (elapsed < duration)
 			return false;
@@ -116,7 +174,7 @@ public final class RewindPlayback {
 	}
 
 	/** Undoes everything after cursor, newest first, and puts the moving things where they were at cursor. */
-	private void playBackTo(long cursor) {
+	private void playBackTo(double cursor) {
 		while (true) {
 			long blockTick = nextBlock < blockSteps.size() ? blockSteps.get(nextBlock).tick() : Long.MIN_VALUE;
 			long contentsTick = nextContents < contentsSteps.size() ? contentsSteps.get(nextContents).tick() : Long.MIN_VALUE;
@@ -246,7 +304,9 @@ public final class RewindPlayback {
 			BlockPos blockPos = BlockPos.of(pos);
 			level.blockUpdated(blockPos, level.getBlockState(blockPos).getBlock());
 		}
-		journal.eraseFuture(level, area, target, from, rewound);
+		journal.eraseFuture(level, area, target, from, rewound, scope.travellers());
+		for (UUID traveller : scope.travellers())
+			Echo.leave(level, journal, traveller, target, from);
 		done = true;
 	}
 
@@ -269,6 +329,10 @@ public final class RewindPlayback {
 
 	public TemporalArea area() {
 		return area;
+	}
+
+	public Scope scope() {
+		return scope;
 	}
 
 	public boolean isDone() {

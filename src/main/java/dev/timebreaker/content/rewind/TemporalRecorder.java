@@ -2,10 +2,13 @@ package dev.timebreaker.content.rewind;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
 import java.util.function.Supplier;
 
 import org.jetbrains.annotations.Nullable;
 
+import dev.timebreaker.TBServerConfig;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 
@@ -23,7 +26,11 @@ public class TemporalRecorder {
 		NO_ENERGY,
 		NO_REGION,
 		NO_HISTORY,
-		BUSY;
+		BUSY,
+		/** Travelling back takes a wormhole: a black hole held in a core inside the ring. */
+		NO_WORMHOLE,
+		/** The hole hasn't the mass to send that much of the world back. */
+		NO_MASS;
 
 		public String langKey() {
 			return "gui.goggles.rewind.result." + name().toLowerCase();
@@ -117,6 +124,30 @@ public class TemporalRecorder {
 		long target = Math.max(oldest, now - reachTicks);
 		playback = journal.rewind(level, within != null ? within : area, target);
 		return new Result(Status.OK, now - target);
+	}
+
+	/**
+	 * Works out a trip back in time by up to reachTicks, without starting it: the world the recorder watches goes back
+	 * around the bubble, which stays with the travellers in it. Null without enough history.
+	 */
+	@Nullable
+	public RewindPlayback prepareTravel(ServerLevel level, long reachTicks, TemporalArea bubble, Set<UUID> travellers) {
+		TimeJournal journal = TimeJournal.get(level);
+		TemporalArea area = journal.area(owner);
+		if (!watching || area == null)
+			return null;
+		long now = level.getGameTime();
+		long oldest = journal.oldest(owner, now);
+		if (oldest < 0 || now - oldest < MIN_HISTORY)
+			return null;
+		RewindPlayback.Scope scope = new RewindPlayback.Scope(new TemporalArea.Without(area, bubble), travellers,
+			TBServerConfig.rewindOtherPlayers());
+		return journal.prepare(level, scope, Math.max(oldest, now - reachTicks));
+	}
+
+	/** Starts a trip worked out with {@link #prepareTravel}. */
+	public void play(ServerLevel level, RewindPlayback prepared) {
+		playback = TimeJournal.get(level).play(prepared);
 	}
 
 	public boolean isRewinding() {

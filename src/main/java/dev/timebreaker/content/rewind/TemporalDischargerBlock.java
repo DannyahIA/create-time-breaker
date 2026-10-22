@@ -16,21 +16,29 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 
 /**
- * Sits next to a particle injector. A rising redstone edge spends the injector's beam
- * to rewind the area inside the ring. It doesn't conduct redstone, so the lever that
- * fires it never switches the injector on by accident.
+ * Sits next to a particle injector. A rising redstone edge spends the injector's beam to rewind the area inside the
+ * ring, or with a core holding a black hole, to jump through its wormhole. A wrench turns it to {@link #TRAVEL}: then a
+ * jump sends the world around the core back instead, while the core's field and whoever stands in it stay. It doesn't
+ * conduct redstone, so the lever that fires it never switches the injector on by accident.
  */
 public class TemporalDischargerBlock extends Block implements IWrenchable {
 	public static final BooleanProperty POWERED = BlockStateProperties.POWERED;
+	public static final BooleanProperty TRAVEL = BooleanProperty.create("travel");
 
 	public TemporalDischargerBlock(Properties properties) {
 		super(properties);
-		registerDefaultState(defaultBlockState().setValue(POWERED, false));
+		registerDefaultState(defaultBlockState().setValue(POWERED, false).setValue(TRAVEL, false));
 	}
 
 	@Override
 	protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-		builder.add(POWERED);
+		builder.add(POWERED, TRAVEL);
+	}
+
+	/** A wrench switches between rewinding and travelling back. */
+	@Override
+	public BlockState getRotatedBlockState(BlockState originalState, Direction targetedFace) {
+		return originalState.cycle(TRAVEL);
 	}
 
 	@Override
@@ -49,13 +57,13 @@ public class TemporalDischargerBlock extends Block implements IWrenchable {
 			return;
 		level.setBlock(pos, state.setValue(POWERED, powered), Block.UPDATE_CLIENTS);
 		if (powered)
-			discharge(level, pos);
+			discharge(level, pos, state.getValue(TRAVEL));
 	}
 
-	private static void discharge(Level level, BlockPos pos) {
+	private static void discharge(Level level, BlockPos pos, boolean travel) {
 		for (Direction side : Direction.values()) {
 			if (level.getBlockEntity(pos.relative(side)) instanceof ParticleInjectorBlockEntity injector) {
-				injector.discharge(pos);
+				injector.discharge(pos, travel);
 				return;
 			}
 		}

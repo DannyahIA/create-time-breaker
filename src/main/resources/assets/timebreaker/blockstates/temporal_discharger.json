@@ -1,6 +1,16 @@
 {
   "variants": {
-    "powered=false": { "model": "timebreaker:block/temporal_discharger" },
-    "powered=true": { "model": "timebreaker:block/temporal_discharger_powered" }
+    "powered=false,travel=false": {
+      "model": "timebreaker:block/temporal_discharger"
+    },
+    "powered=false,travel=true": {
+      "model": "timebreaker:block/temporal_discharger_travel"
+    },
+    "powered=true,travel=false": {
+      "model": "timebreaker:block/temporal_discharger_powered"
+    },
+    "powered=true,travel=true": {
+      "model": "timebreaker:block/temporal_discharger_travel_powered"
+    }
   }
 }

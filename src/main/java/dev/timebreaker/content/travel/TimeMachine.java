@@ -1,8 +1,13 @@
 package dev.timebreaker.content.travel;
 
+import java.util.HashSet;
+import java.util.Set;
+import java.util.UUID;
+
+import dev.timebreaker.TBServerConfig;
 import dev.timebreaker.content.core.Wormhole;
+import dev.timebreaker.content.rewind.Echo;
 import dev.timebreaker.content.rewind.RewindPlayback;
-import dev.timebreaker.content.rewind.RewindRegion;
 import dev.timebreaker.content.rewind.TemporalArea;
 import dev.timebreaker.content.rewind.TemporalRecorder;
 import dev.timebreaker.content.rewind.TimeJournal;
@@ -15,15 +20,23 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
 /**
  * A temporal core's time machine: the {@link Wormhole} its black hole holds open, and the jumps it makes.
  *
- * <p>The core has its temporal field, the ball the hoops mark out, recorded in the {@link TimeJournal}. A discharge
- * sends that ball back through the wormhole by up to the time gap between its mouths, and never to before the wormhole
- * opened. A jump plays out in two phases:
+ * <p>The core has the world around it recorded in the {@link TimeJournal}, its temporal field included: the ball the
+ * hoops mark out. A discharge goes back through the wormhole by up to the time gap between its mouths, and never to
+ * before the wormhole opened, one of two ways:
+ * <ul>
+ *   <li>a <b>rewind</b> sends the field back: everything in the ball, the players in it included, is as it was;</li>
+ *   <li>a <b>trip</b> sends the world back around it: the field is a bubble that stays in the present, and the players
+ *       in it travel back with all they have, while everything around goes back. Their past selves stay behind as
+ *       {@link Echo echoes}. A trip spends the hole's mass, {@link #MASS_PER_CHANGE} for each change it undoes.</li>
+ * </ul>
+ * A jump plays out in two phases:
  * <ol>
  *   <li><b>Departure</b>, {@link #DEPARTURE_TICKS}: the field's well deepens. From outside, the ball is lensed ever
  *       more strongly until it is lost from view; from inside, clocks slow so much that the world outside seems to race
@@ -35,6 +48,10 @@ import net.minecraft.world.phys.Vec3;
  */
 public class TimeMachine {
 	public static final int DEPARTURE_TICKS = 20 * 10;
+	/** Mass a trip spends for each change it undoes: ten thousand changes take one stellar mass. */
+	public static final float MASS_PER_CHANGE = 1e-4f;
+	/** A trip can spend at most this much of the hole, so it never ends the hole that makes it. */
+	public static final float MAX_TRIP_SHARE = 0.9f;
 
 	public enum Phase {
 		NONE,
@@ -50,12 +67,16 @@ public class TimeMachine {
 	private float radius;
 	private long reach;
 	private long recordingSince = -1;
+	private boolean travel;
 	private long lastJumpTicks;
 	private int lastJumpBlocks = -1;
+	private boolean lastJumpTravel;
+	private float lastJumpMass;
 
 	// Server only.
 	private final TemporalRecorder recorder;
 	private long jumpStart;
+	private float massOwed;
 
 	public TimeMachine(BlockPos core) {
 		recorder = new TemporalRecorder("core", core);
@@ -65,7 +86,7 @@ public class TimeMachine {
 	 * Advances the machine one tick, on the server. Returns whether anything players see changed.
 	 *
 	 * @param holeHeld     whether the core holds a black hole, which is what keeps the wormhole open
-	 * @param recordRadius radius of the ball to record: as far as the field will reach once the hole is full
+	 * @param recordRadius as far as the field will reach once the hole is full: the world is recorded at least this far
 	 */
 	public boolean tick(ServerLevel level, BlockPos core, boolean holeHeld, float beamEnergy, int recordRadius) {
 		long now = level.getGameTime();
@@ -83,8 +104,10 @@ public class TimeMachine {
 			wormhole.tick(beamEnergy);
 			gamma = Beam.lorentzFactor(beamEnergy);
 			// The recorded area holds still during a jump: the jump goes back through what it recorded.
-			if (phase == Phase.NONE)
-				recorder.setArea(level, recordRadius, () -> RewindRegion.sphere(core, recordRadius));
+			if (phase == Phase.NONE) {
+				int chunks = Math.max(TBServerConfig.travelRadiusChunks(), recordRadius / 16 + 1);
+				recorder.setArea(level, chunks, () -> TemporalArea.Chunks.around(level, core, chunks));
+			}
 		}
 		recordingSince = recorder.since(level);
 
@@ -98,10 +121,24 @@ public class TimeMachine {
 
 	private void startRewind(ServerLevel level, BlockPos core, long now) {
 		// Back to where the gap reached when the jump began: the departure itself goes too.
-		TemporalRecorder.Result result = recorder.rewind(level, now - jumpStart + reach, TemporalArea.Ball.around(core, radius));
+		long back = now - jumpStart + reach;
+		TemporalArea field = TemporalArea.Ball.around(core, radius);
+		boolean started;
+		if (travel) {
+			RewindPlayback trip = recorder.prepareTravel(level, back, field, travellers(level, field));
+			started = trip != null;
+			if (started) {
+				massOwed = trip.changeCount() * MASS_PER_CHANGE;
+				lastJumpMass = massOwed;
+				recorder.play(level, trip);
+			}
+		} else {
+			started = recorder.rewind(level, back, field).status() == TemporalRecorder.Status.OK;
+		}
 		RewindPlayback playback = recorder.getPlayback();
-		if (result.status() != TemporalRecorder.Status.OK || playback == null) {
+		if (!started || playback == null) {
 			phase = Phase.NONE;
+			travel = false;
 			sound(level, core, SoundEvents.BEACON_DEACTIVATE, 0.5f);
 			return;
 		}
@@ -121,16 +158,19 @@ public class TimeMachine {
 		lastJumpBlocks = playback == null ? 0 : playback.changedBlocks();
 		wormhole.collapse();
 		lastJumpTicks = reach;
+		lastJumpTravel = travel;
+		travel = false;
 		phase = Phase.NONE;
 		sound(level, core, SoundEvents.BEACON_DEACTIVATE, 0.5f);
 	}
 
 	/**
-	 * Starts a jump: the core's field goes back by up to the wormhole's time gap.
+	 * Starts a jump back by up to the wormhole's time gap: the core's field goes back, or on a trip, the world around it.
 	 *
-	 * @param fieldRadius how far out the field reaches right now; everything within it goes
+	 * @param fieldRadius how far out the field reaches right now: everything within it goes back, or on a trip stays
+	 * @param holeMass    what the hole has to spend on a trip
 	 */
-	public TemporalRecorder.Result jump(ServerLevel level, BlockPos core, float fieldRadius) {
+	public TemporalRecorder.Result jump(ServerLevel level, BlockPos core, float fieldRadius, boolean travel, float holeMass) {
 		if (phase != Phase.NONE || recorder.isRewinding())
 			return new TemporalRecorder.Result(TemporalRecorder.Status.BUSY, 0);
 		if (!recorder.hasArea())
@@ -141,8 +181,18 @@ public class TimeMachine {
 		if (available < TemporalRecorder.MIN_HISTORY)
 			return new TemporalRecorder.Result(TemporalRecorder.Status.NO_HISTORY, 0);
 
+		if (travel) {
+			TemporalArea field = TemporalArea.Ball.around(core, fieldRadius);
+			RewindPlayback trip = recorder.prepareTravel(level, available, field, travellers(level, field));
+			if (trip == null)
+				return new TemporalRecorder.Result(TemporalRecorder.Status.NO_HISTORY, 0);
+			if (trip.changeCount() * MASS_PER_CHANGE > holeMass * MAX_TRIP_SHARE)
+				return new TemporalRecorder.Result(TemporalRecorder.Status.NO_MASS, 0);
+		}
+
 		reach = available;
 		radius = fieldRadius;
+		this.travel = travel;
 		jumpStart = now;
 		phase = Phase.DEPARTING;
 		phaseStart = now;
@@ -153,6 +203,22 @@ public class TimeMachine {
 	/** Stops recording, as when the core is taken down. */
 	public void stop(ServerLevel level) {
 		recorder.stop(level);
+	}
+
+	/** The players in the field: on a trip, the travellers. */
+	private static Set<UUID> travellers(ServerLevel level, TemporalArea field) {
+		Set<UUID> travellers = new HashSet<>();
+		for (Player player : level.getEntitiesOfClass(Player.class, field.bounds(), player -> field.contains(player.position())))
+			if (!player.isSpectator())
+				travellers.add(player.getUUID());
+		return travellers;
+	}
+
+	/** Mass the trip under way has to take from the hole, now: the core takes it. */
+	public float takeMassOwed() {
+		float owed = massOwed;
+		massOwed = 0;
+		return owed;
 	}
 
 	private static void rewindEffects(ServerLevel level, BlockPos core) {
@@ -205,6 +271,19 @@ public class TimeMachine {
 		return lastJumpTicks;
 	}
 
+	/** Whether the jump under way is a trip, sending the world back rather than the field. */
+	public boolean isTravelling() {
+		return travel;
+	}
+
+	public boolean wasLastJumpTravel() {
+		return lastJumpTravel;
+	}
+
+	public float getLastJumpMass() {
+		return lastJumpMass;
+	}
+
 	/** Blocks the last jump changed, or -1 before the first. */
 	public int getLastJumpBlocks() {
 		return lastJumpBlocks;
@@ -222,6 +301,9 @@ public class TimeMachine {
 		tag.putLong("Since", recordingSince);
 		tag.putLong("LastJumpTicks", lastJumpTicks);
 		tag.putInt("LastJumpBlocks", lastJumpBlocks);
+		tag.putBoolean("Travel", travel);
+		tag.putBoolean("LastJumpTravel", lastJumpTravel);
+		tag.putFloat("LastJumpMass", lastJumpMass);
 		return tag;
 	}
 
@@ -231,8 +313,11 @@ public class TimeMachine {
 		gamma = Math.max(1, tag.getFloat("Gamma"));
 		lastJumpTicks = tag.getLong("LastJumpTicks");
 		lastJumpBlocks = tag.contains("LastJumpBlocks") ? tag.getInt("LastJumpBlocks") : -1;
+		lastJumpTravel = tag.getBoolean("LastJumpTravel");
+		lastJumpMass = tag.getFloat("LastJumpMass");
 		if (!clientPacket)
 			return;
+		travel = tag.getBoolean("Travel");
 		try {
 			phase = Phase.valueOf(tag.getString("Phase"));
 		} catch (IllegalArgumentException e) {

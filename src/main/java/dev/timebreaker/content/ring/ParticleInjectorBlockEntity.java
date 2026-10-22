@@ -213,15 +213,22 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 
 	/**
 	 * Called by a temporal discharger. With a black hole held in a core inside the ring, it sends the core's temporal
-	 * field back through the wormhole; otherwise it spends the beam to rewind the area inside the ring.
+	 * field back through the wormhole, or on a trip the world around it; otherwise it spends the beam to rewind the
+	 * area inside the ring. A trip takes the wormhole.
 	 */
-	public void discharge(BlockPos dischargerPos) {
+	public void discharge(BlockPos dischargerPos, boolean travel) {
 		if (level == null || level.isClientSide)
 			return;
 
 		TemporalChamberBlockEntity core = linkedCore();
+		if (travel && (core == null || !core.holdsHole())) {
+			lastDischarge = TemporalRecorder.Status.NO_WORMHOLE;
+			level.playSound(null, dischargerPos, SoundEvents.DISPENSER_FAIL, SoundSource.BLOCKS, 1f, 0.8f);
+			sync();
+			return;
+		}
 		if (core != null && core.holdsHole()) {
-			TemporalRecorder.Result result = core.jump();
+			TemporalRecorder.Result result = core.jump(travel);
 			lastDischarge = result.status();
 			if (result.status() == TemporalRecorder.Status.OK) {
 				lastRewindTicks = result.rewoundTicks();

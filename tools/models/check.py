@@ -26,7 +26,7 @@ PROPERTIES = {
     'recovery_cavity': {'axis': ['x', 'z'], 'sideways': BOOL},
     'light_port': {'facing': ['north', 'south', 'east', 'west']},
     'particle_injector': {'facing': ['north', 'south', 'east', 'west']},
-    'temporal_discharger': {'powered': BOOL},
+    'temporal_discharger': {'powered': BOOL, 'travel': BOOL},
     'temporal_chamber': {},
     'containment_emitter': {'facing': DIRS},
     'containment_glass': {},

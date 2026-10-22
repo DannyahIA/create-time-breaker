@@ -98,7 +98,7 @@ Código em `content/core/Wormhole.java` e `content/travel/TimeMachine.java`.
 1. **Partida (10 s).** O poço do campo se aprofunda.
    - **De fora**, um horizonte cresce sobre a esfera, com a lente gravitacional em volta, até ela sumir por completo.
    - **De dentro**, os relógios desaceleram em relação ao lado de fora. O céu corre cada vez mais rápido, até ~400 vezes no fim (o planeta de Miller), e a luz que chega de fora fica azulada.
-2. **Timelapse ao contrário.** Um clarão, e o campo toca o diário de trás para frente, cerca de 20 vezes mais rápido, com partículas de portal invertido: blocos se desmontam, mobs e jogadores andam de ré.
+2. **Timelapse ao contrário.** Um clarão, e o campo toca o diário de trás para frente, cerca de 10 vezes mais rápido, com partículas de portal invertido: blocos se desmontam, mobs e jogadores andam de ré.
    - **De fora**, o horizonte encolhe revelando a área já no passado.
    - **De dentro**, o céu volta até a hora certa.
 3. Só o céu deste cliente é mexido: o tempo do servidor segue normal e retoma no fim.
@@ -333,7 +333,7 @@ Código em `content/rewind`.
 
 As limitações da primeira versão (histórico só na memória, entidades que não voltavam, baús que derrubavam o conteúdo e a duplicação pelo inventário) foram resolvidas pelo diário temporal: quem está dentro volta com o inventário de antes.
 
-### Fase C: diário temporal, timelapse e os dois modos de voltar (diário, timelapse e modo 1 implementados)
+### Fase C: diário temporal, timelapse e os dois modos de voltar (implementada)
 
 Inspirado no Flash: correr para trás no tempo e ver tudo voltar. Muda a base da gravação e acrescenta um segundo modo.
 
@@ -344,16 +344,19 @@ Inspirado no Flash: correr para trás no tempo e ver tudo voltar. Muda a base da
 - **Jogadores**: trilha, inventário, vida, fome e experiência.
 - As áreas gravadas ficam registradas no diário, então a gravação continua mesmo com o chunk da máquina descarregado. Uma área só volta até o momento em que começou a ser gravada sem interrupção.
 
-**Timelapse.** Voltar toca o diário de trás para frente, acelerado (cerca de 20 vezes, de 2 a 15 s): os blocos se desmontam na ordem inversa, os mobs andam de ré, quem morreu levanta, quem nasceu some. Os mobs ficam sem IA enquanto voltam.
+**Timelapse.** Voltar toca o diário de trás para frente, acelerado (10 vezes, configurável em `rewindSpeed`, de 2 a 30 s): os blocos se desmontam na ordem inversa, os mobs andam de ré, quem morreu levanta, quem nasceu some. Os mobs ficam sem IA enquanto voltam. As posições são interpoladas entre amostras seguidas, para o movimento não andar aos saltos (a 20 vezes, a primeira versão pulava).
 
 **Modo 1: rebobinar a área** (Nível 1 e salto da etapa 3). Tudo dentro da área volta, inclusive mobs, itens no chão e os jogadores lá dentro, com o inventário. Isso acaba com a duplicação de antes.
 
-**Modo 2: voltar no tempo** (o do Flash, fase seguinte). O contrário: o mundo carregado num raio configurável volta, e a bolha da máquina fica no presente. Quem está dentro chega ao passado com tudo e lembrando. Regras:
+**Modo 2: voltar no tempo** (o do Flash). O contrário: o mundo em volta do núcleo volta, e o campo temporal fica como uma bolha no presente. Quem está dentro chega ao passado com tudo e lembrando.
+- **Como**: a chave inglesa vira o Descarregador Temporal para "voltar no tempo" (cristal azul). Precisa de um buraco negro preso num núcleo dentro do anel; sem ele, a descarga falha. O salto tem as mesmas fases da etapa 3 (partida e timelapse).
+- **O mundo**: um núcleo com buraco negro grava todos os chunks num raio em volta dele (`travelRadiusChunks`, padrão 8, e sempre pelo menos o campo inteiro), do fundo ao topo do mundo. É essa região, menos a bolha, que volta.
 - **O inventário do viajante nunca muda.**
-- **Paradoxo**: o que o próprio viajante fez dentro da janela continua feito. Os blocos que ele minerou ou colocou, os mobs que ele matou, os itens que pegou e os baús que mexeu não voltam. O resto do mundo volta. Assim ninguém duplica nada nem perde o que carrega.
-- **Custo**: o salto gasta massa do buraco negro proporcional a quantas mudanças desfaz.
-- Outros jogadores no raio voltam junto (um config do servidor pode poupá-los).
-- **Ecos**: depois de voltar, a trilha do "eu do passado" vira um eco translúcido que refaz o caminho daqueles minutos, como as cópias do Flash.
+- **Paradoxo**: o que o próprio viajante fez dentro da janela continua feito. Os blocos que ele minerou ou colocou, os mobs que ele matou, os itens que pegou ou jogou e os baús que abriu não voltam; onde ele mexeu num bloco, o que veio antes da mudança dele também fica. O resto do mundo volta. Assim ninguém duplica nada nem perde o que carrega.
+  - O diário sabe quem fez cada mudança: a de um bloco, pelo jogador que agiu naquele tick a até 8 blocos (clique, quebra, uso de item); a de uma entidade, por quem pegou, jogou ou matou; a de um baú, por quem o abriu.
+- **Custo**: 1 massa estelar a cada 10 mil mudanças desfeitas, tirada do buraco no começo do timelapse. Uma viagem pode gastar no máximo 90% do buraco; se pedir mais, a descarga falha.
+- Outros jogadores na região voltam junto (`rewindOtherPlayers` desliga).
+- **Ecos**: cada viajante deixa um eco, uma entidade com a pele dele, translúcida como um jogador invisível visto de perto, que refaz o caminho daqueles minutos em tempo real e some no fim. Não colide, não leva dano e não é salvo.
 
 Imunes, como antes: a própria máquina (`rewind_immune`), as peças giratórias do Create e as contraptions.
 
@@ -460,7 +463,7 @@ Endgame. A máquina vai junto com o jogador, então não existe contador nem ris
 - [ ] Medidor do anel: bloco no estilo do stressômetro do Create, que observa a tubulação e mede o raio do acelerador e do feixe
 - [ ] Integração com o Create: Display Link (energia do feixe, diâmetro, massa, tier), comparadores e o resto das peças de informação do Create funcionando com os blocos novos
 - [x] Fase C.1: diário temporal (blocos, block entities, entidades e jogadores, em disco), timelapse e modo 1 (área), sem limite de tamanho (com GameTests)
-- [ ] Fase C.2: modo 2 (viajante, com paradoxo e custo) e ecos
+- [x] Fase C.2: modo 2 (viajante, com paradoxo e custo) e ecos (com GameTests)
 - [ ] Paradoxos: envelhecimento e causalidade
 - [ ] Fraturas
 - [ ] Motor de navio (depende do Sable)
