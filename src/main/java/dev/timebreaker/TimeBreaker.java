@@ -35,6 +35,7 @@ public class TimeBreaker {
 		modContainer.registerConfig(ModConfig.Type.SERVER, TBServerConfig.SPEC);
 
 		TBCreativeTabs.register(modEventBus);
+		TBDisplaySources.register();
 		TBBlocks.register();
 		TBBlockEntityTypes.register();
 		TBEntityTypes.register();

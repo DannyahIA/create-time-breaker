@@ -234,6 +234,17 @@ O limite antigo de 39 blocos caiu com o diário temporal (fase C): a gravação 
 - O **Vidro de Contenção** usa as texturas conectadas do Create (tipo `OMNIDIRECTIONAL`): vidros vizinhos viram uma janela só, com moldura apenas na borda de fora. A folha de 8×8 peças é gerada por script, no layout que o Create espera (lido da folha do vidro emoldurado dele), mas com o nosso desenho.
 - **Óculos em qualquer vidro** de um vaso selado mostram o painel do núcleo lá dentro (`IProxyHoveringInformation` do Create). Isso dá para ler o buraco de fora, mesmo nos tiers grandes.
 
+### Display Link (implementado)
+
+O Display Link do Create lê a máquina (`content/display`, registradas em `TBDisplaySources`):
+
+- **No injetor**:
+  - **Anel Acelerador**: um resumo em linhas, com o estado do anel (fechado e quantos segmentos, ou onde quebra), o feixe e o pico que ele alcança, o nível e quanto da área está gravado.
+  - **Energia do Feixe**: uma linha, para tubos Nixie e painéis. Barra de progresso, porcentagem do pico do anel, a energia ou o pico.
+- **No núcleo, ou em qualquer vidro do vaso selado em volta dele**, como os óculos:
+  - **Núcleo Temporal**: tier e massa do buraco (ou que não há, ou que está solto), quanto a contenção segura, o raio do campo e o buraco de minhoca, ou o salto em andamento.
+  - **Buraco Negro**: uma linha. Barra ou porcentagem da contenção, a massa, o raio de Schwarzschild ou o raio do campo.
+
 ### Desligamento pelo acelerador (implementado)
 
 Um buraco negro não "desliga": dá para segurá-lo, encolhê-lo ou levá-lo embora. O desligamento é feito pelo próprio anel, reduzindo o acelerador. Mexe com RPM, SU e mais peças de multibloco:
@@ -461,7 +472,8 @@ Endgame. A máquina vai junto com o jogador, então não existe contador nem ris
 - [ ] Etapa 4: levar a área, Âncora e controles
 - [ ] Armadura Sintonizada: viagem pessoal de ida e volta ao Dia Zero; sem ela, o jogador fica preso lá (substitui o cordão de 5 minutos)
 - [ ] Medidor do anel: bloco no estilo do stressômetro do Create, que observa a tubulação e mede o raio do acelerador e do feixe
-- [ ] Integração com o Create: Display Link (energia do feixe, diâmetro, massa, tier), comparadores e o resto das peças de informação do Create funcionando com os blocos novos
+- [x] Display Link: anel e energia do feixe no injetor; núcleo e buraco negro no núcleo e no vidro do vaso (com GameTests)
+- [ ] Integração com o Create: comparadores e o resto das peças de informação do Create funcionando com os blocos novos
 - [x] Fase C.1: diário temporal (blocos, block entities, entidades e jogadores, em disco), timelapse e modo 1 (área), sem limite de tamanho (com GameTests)
 - [x] Fase C.2: modo 2 (viajante, com paradoxo e custo) e ecos (com GameTests)
 - [ ] Paradoxos: envelhecimento e causalidade

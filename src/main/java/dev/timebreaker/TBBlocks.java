@@ -1,5 +1,7 @@
 package dev.timebreaker;
 
+import static com.simibubi.create.api.behaviour.display.DisplaySource.displaySource;
+
 import com.simibubi.create.api.stress.BlockStressValues;
 import com.simibubi.create.foundation.data.CreateRegistrate;
 import com.simibubi.create.foundation.block.connected.SimpleCTBehaviour;
@@ -90,6 +92,8 @@ public class TBBlocks {
 		REGISTRATE.block("particle_injector", ParticleInjectorBlock::new)
 			.initialProperties(SharedProperties::softMetal)
 			.properties(p -> p.mapColor(MapColor.TERRACOTTA_YELLOW))
+			.transform(displaySource(TBDisplaySources.RING_STATUS))
+			.transform(displaySource(TBDisplaySources.BEAM_ENERGY))
 			.item()
 			.build()
 			.register();
@@ -109,6 +113,8 @@ public class TBBlocks {
 			.properties(p -> p.mapColor(MapColor.COLOR_PURPLE)
 				.lightLevel(state -> 7)
 				.noOcclusion())
+			.transform(displaySource(TBDisplaySources.CORE_STATUS))
+			.transform(displaySource(TBDisplaySources.BLACK_HOLE))
 			.item()
 			.build()
 			.register();
@@ -135,6 +141,9 @@ public class TBBlocks {
 				.isSuffocating((state, level, pos) -> false)
 				.isViewBlocking((state, level, pos) -> false))
 			.onRegister(CreateRegistrate.connectedTextures(() -> new SimpleCTBehaviour(TBSpriteShifts.CONTAINMENT_GLASS)))
+			// A display link on the vessel reads the core sealed inside.
+			.transform(displaySource(TBDisplaySources.CORE_STATUS))
+			.transform(displaySource(TBDisplaySources.BLACK_HOLE))
 			.item()
 			.build()
 			.register();

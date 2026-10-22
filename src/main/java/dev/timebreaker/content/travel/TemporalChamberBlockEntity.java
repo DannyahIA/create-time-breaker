@@ -403,6 +403,11 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 	}
 
 	/** Radius of the temporal field the hoops mark out, as it opens up. Client only. */
+	/** How far out the temporal field reaches. */
+	public float getFieldReach() {
+		return fieldRadius;
+	}
+
 	public float getFieldRadius(float partialTicks) {
 		return Mth.lerp(partialTicks, previousField, field);
 	}

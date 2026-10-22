@@ -21,6 +21,7 @@ import dev.timebreaker.content.travel.TemporalChamberBlockEntity;
 import dev.timebreaker.content.travel.TemporalTravel;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
+import net.createmod.catnip.lang.LangBuilder;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
@@ -502,6 +503,32 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 		}
 	}
 
+	/** Whether the ring is closed and how many segments it has, or where it breaks and why. */
+	public LangBuilder statusLine() {
+		Object detail = switch (status) {
+			case OPEN, BRANCHED, NOT_FLAT, UNBENT, UNFOCUSED -> problem == null ? "?" : problem.toShortString();
+			case TOO_SMALL -> RingScanner.MIN_SEGMENTS;
+			case TOO_LARGE -> RingScanner.MAX_SEGMENTS;
+			case CLOSED -> segmentCount;
+			default -> "";
+		};
+		return TBLang.translate(status.langKey(), detail);
+	}
+
+	public RingScan.Status getRingStatus() {
+		return status;
+	}
+
+	/** The energy the beam settles at in this ring, where what the cavities give matches what it radiates. */
+	public float getMaxBeamEnergy() {
+		return status == RingScan.Status.CLOSED ? Beam.equilibrium(Beam.effectiveField(totalField, segmentCount), diameter) : 0;
+	}
+
+	/** Game time the area inside the ring started being recorded, or -1 if it isn't. */
+	public long getRecordingSince() {
+		return recording ? recordingSince : -1;
+	}
+
 	public float getBeamEnergy() {
 		return beam.getEnergy();
 	}
@@ -542,14 +569,7 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 		TBLang.translate("gui.goggles.ring")
 			.forGoggles(tooltip);
 
-		Object detail = switch (status) {
-			case OPEN, BRANCHED, NOT_FLAT, UNBENT, UNFOCUSED -> problem == null ? "?" : problem.toShortString();
-			case TOO_SMALL -> RingScanner.MIN_SEGMENTS;
-			case TOO_LARGE -> RingScanner.MAX_SEGMENTS;
-			case CLOSED -> segmentCount;
-			default -> "";
-		};
-		TBLang.translate(status.langKey(), detail)
+		statusLine()
 			.style(status == RingScan.Status.CLOSED ? ChatFormatting.GREEN : ChatFormatting.GOLD)
 			.forGoggles(tooltip, 1);
 
