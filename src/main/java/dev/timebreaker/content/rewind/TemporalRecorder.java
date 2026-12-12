@@ -29,8 +29,14 @@ public class TemporalRecorder {
 		BUSY,
 		/** Travelling back takes a wormhole: a black hole held in a core inside the ring. */
 		NO_WORMHOLE,
-		/** The hole hasn't the mass to send that much of the world back. */
-		NO_MASS;
+		/** The hole hasn't the mass to send that much of the world back, or to fold it across. */
+		NO_MASS,
+		/** Folding over takes the beam at Day Zero. */
+		NOT_DAY_ZERO,
+		/** The field doesn't take the whole machine along. */
+		FIELD_TOO_SMALL,
+		/** Folds only go between the present and Day Zero. */
+		WRONG_DIMENSION;
 
 		public String langKey() {
 			return "gui.goggles.rewind.result." + name().toLowerCase();

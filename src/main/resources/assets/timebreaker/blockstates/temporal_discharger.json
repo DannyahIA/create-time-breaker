@@ -1,16 +1,22 @@
 {
   "variants": {
-    "powered=false,travel=false": {
+    "mode=rewind,powered=false": {
       "model": "timebreaker:block/temporal_discharger"
     },
-    "powered=false,travel=true": {
-      "model": "timebreaker:block/temporal_discharger_travel"
-    },
-    "powered=true,travel=false": {
+    "mode=rewind,powered=true": {
       "model": "timebreaker:block/temporal_discharger_powered"
     },
-    "powered=true,travel=true": {
+    "mode=travel,powered=false": {
+      "model": "timebreaker:block/temporal_discharger_travel"
+    },
+    "mode=travel,powered=true": {
       "model": "timebreaker:block/temporal_discharger_travel_powered"
+    },
+    "mode=day_zero,powered=false": {
+      "model": "timebreaker:block/temporal_discharger_day_zero"
+    },
+    "mode=day_zero,powered=true": {
+      "model": "timebreaker:block/temporal_discharger_day_zero_powered"
     }
   }
 }

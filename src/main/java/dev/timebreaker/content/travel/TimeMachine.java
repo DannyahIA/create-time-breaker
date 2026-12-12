@@ -4,6 +4,8 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
 
+import org.jetbrains.annotations.Nullable;
+
 import dev.timebreaker.TBServerConfig;
 import dev.timebreaker.content.core.Wormhole;
 import dev.timebreaker.content.rewind.Echo;
@@ -15,6 +17,7 @@ import dev.timebreaker.content.ring.Beam;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
@@ -56,7 +59,9 @@ public class TimeMachine {
 	public enum Phase {
 		NONE,
 		DEPARTING,
-		REWINDING
+		REWINDING,
+		/** The ball is crossing to another world: the horizon holds over it until it's gone. */
+		FOLDING
 	}
 
 	private final Wormhole wormhole = new Wormhole();
@@ -68,6 +73,7 @@ public class TimeMachine {
 	private long reach;
 	private long recordingSince = -1;
 	private boolean travel;
+	private boolean fold;
 	private long lastJumpTicks;
 	private int lastJumpBlocks = -1;
 	private boolean lastJumpTravel;
@@ -77,6 +83,8 @@ public class TimeMachine {
 	private final TemporalRecorder recorder;
 	private long jumpStart;
 	private float massOwed;
+	@Nullable
+	private ResourceKey<Level> foldTo;
 
 	public TimeMachine(BlockPos core) {
 		recorder = new TemporalRecorder("core", core);
@@ -111,12 +119,59 @@ public class TimeMachine {
 		}
 		recordingSince = recorder.since(level);
 
-		if (phase == Phase.DEPARTING && now - phaseStart >= DEPARTURE_TICKS)
-			startRewind(level, core, now);
+		if (phase == Phase.DEPARTING && now - phaseStart >= DEPARTURE_TICKS) {
+			if (fold)
+				startFold(level, core, now);
+			else
+				startRewind(level, core, now);
+		}
 		if (phase == Phase.REWINDING)
 			tickRewind(level, core, now);
 
 		return phase != phaseBefore || recordingSince != sinceBefore || wormhole.gapTicks() / 20 != gapSeconds;
+	}
+
+	/** The departure is over: the ball crosses, and the core goes with it. */
+	private void startFold(ServerLevel level, BlockPos core, long now) {
+		ServerLevel destination = foldTo == null ? null : level.getServer().getLevel(foldTo);
+		if (destination == null) {
+			phase = Phase.NONE;
+			fold = false;
+			return;
+		}
+		phase = Phase.FOLDING;
+		phaseStart = now;
+		FoldTransfer.start(level, destination, core, radius, BlockPos.ZERO);
+	}
+
+	/**
+	 * Starts a fold to the same place in another world: the whole field crosses after the departure, the machine in it
+	 * included. The other world starts loading now.
+	 */
+	public TemporalRecorder.Status fold(ServerLevel level, BlockPos core, float fieldRadius, ServerLevel destination) {
+		if (phase != Phase.NONE || recorder.isRewinding())
+			return TemporalRecorder.Status.BUSY;
+		radius = fieldRadius;
+		travel = false;
+		fold = true;
+		foldTo = destination.dimension();
+		jumpStart = level.getGameTime();
+		phase = Phase.DEPARTING;
+		phaseStart = jumpStart;
+		FoldTransfer.prepare(destination, core, fieldRadius);
+		sound(level, core, SoundEvents.PORTAL_TRIGGER, 0.4f);
+		return TemporalRecorder.Status.OK;
+	}
+
+	/**
+	 * Called on the core where the ball arrived: the wormhole's mouths were in the world it left, so it starts over,
+	 * and nothing is under way.
+	 */
+	public void arrived() {
+		wormhole.collapse();
+		phase = Phase.NONE;
+		fold = false;
+		travel = false;
 	}
 
 	private void startRewind(ServerLevel level, BlockPos core, long now) {
@@ -238,6 +293,7 @@ public class TimeMachine {
 			case NONE -> 0;
 			case DEPARTING -> Mth.clamp(elapsed / DEPARTURE_TICKS, 0, 1);
 			case REWINDING -> Mth.clamp(elapsed / Math.max(1, rewindTicks), 0, 1);
+			case FOLDING -> 1;
 		};
 	}
 
@@ -271,6 +327,11 @@ public class TimeMachine {
 		return lastJumpTicks;
 	}
 
+	/** Whether the jump under way is a fold, carrying the field to another world. */
+	public boolean isFolding() {
+		return fold;
+	}
+
 	/** Whether the jump under way is a trip, sending the world back rather than the field. */
 	public boolean isTravelling() {
 		return travel;
@@ -302,6 +363,7 @@ public class TimeMachine {
 		tag.putLong("LastJumpTicks", lastJumpTicks);
 		tag.putInt("LastJumpBlocks", lastJumpBlocks);
 		tag.putBoolean("Travel", travel);
+		tag.putBoolean("Fold", fold);
 		tag.putBoolean("LastJumpTravel", lastJumpTravel);
 		tag.putFloat("LastJumpMass", lastJumpMass);
 		return tag;
@@ -318,6 +380,7 @@ public class TimeMachine {
 		if (!clientPacket)
 			return;
 		travel = tag.getBoolean("Travel");
+		fold = tag.getBoolean("Fold");
 		try {
 			phase = Phase.valueOf(tag.getString("Phase"));
 		} catch (IllegalArgumentException e) {

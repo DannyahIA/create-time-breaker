@@ -269,7 +269,7 @@ Mais uma camada de segurança: um **volante** nos emissores, que segura o buraco
 
 **Gravímetro** (proposta): um instrumento para pôr em qualquer lugar fora do vaso. Ele mede a aceleração gravitacional e a distância até o buraco e calcula a massa por M = a·r²/G, como os gravímetros supercondutores de verdade. Daí tira rₛ, tier e campo, e serve de fonte para o Display Link do Create e para comparadores.
 
-Próximas etapas: levar a área ao Dia Zero, a Âncora e os controles (etapa 4).
+Próxima etapa: as eras (ver a etapa 4).
 
 ### Visual próprio do acelerador (implementado)
 
@@ -395,19 +395,22 @@ Limitações conhecidas (v1):
 
 O cordão de até 5 minutos é provisório: não faz sentido o jogador ir e voltar só porque o tempo acabou. A viagem passa a ter duas formas:
 
-1. **Viagem de área**: os três aros do buraco negro delimitam uma esfera, e tudo dentro dela vai junto para o Dia Zero (etapas 3 e 4).
+1. **Viagem de área** (implementada, etapa 4): os três aros do buraco negro delimitam uma esfera, e tudo dentro dela vai junto para o Dia Zero.
 2. **Viagem pessoal com Armadura Sintonizada**: o jogador constrói uma armadura sintonizada com a máquina do tempo. Com ela, ele pode ir ao Dia Zero e voltar. Quem vai sem ela fica preso lá, e só sai construindo uma máquina no Dia Zero ou morrendo.
 
-### Etapa 4: viagem de área com a dobra (planejada)
+### Etapa 4: viagem de área com a dobra (implementada)
 
-- **Os aros precisam envolver a máquina inteira** (anel, injetor, núcleo, emissores e vaso). Se alguma peça fica fora, os óculos mostram onde e o salto não sai.
+Código em `content/travel` (`FoldTransfer`, `FoldEntity`, `FoldCheck`).
+
+- **Como**: a chave inglesa leva o Descarregador Temporal ao terceiro modo, cristal dourado (a primeira aurora). Uma descarga dobra o campo inteiro do núcleo para o mesmo lugar no outro mundo: do presente para o Dia Zero, ou do Dia Zero de volta para casa.
+- **Precisa de**: o feixe no Dia Zero, um buraco estelar (a dobra gasta 1 massa, como a viagem pessoal) e **os aros envolvendo a máquina inteira**: cada peça do anel, o injetor, o descarregador, o núcleo, os emissores e os cantos do vaso. Se alguma fica fora, a descarga falha e os óculos do injetor mostram onde. O campo da dobra vai até `maxFoldRadius` (padrão 64 blocos).
 - **A dobra**, como o salto para o hiperespaço:
-  1. O horizonte cresce sobre a esfera (já existe na etapa 3).
-  2. No limite, a esfera é puxada para a garganta do buraco de minhoca, que é um ponto: os blocos encolhem em direção ao núcleo, cada vez mais brilhantes. O cliente desenha uma cópia da área, como o Create faz com as contraptions, enquanto os blocos reais saem.
-  3. Clarão e onda de choque.
-  4. No destino, o inverso: um ponto de luz no lugar do núcleo explode para fora e a área se desdobra.
-- **No presente fica uma cratera esférica.**
-- Entidades e jogadores dentro da esfera vão junto, nas mesmas posições. A máquina vai junto, então a volta é ligá-la de novo lá (precisa de massa no buraco) e o cordão deixa de existir.
+  1. **Partida** (10 s): o horizonte cresce sobre a esfera até cobri-la, como na etapa 3. O outro mundo já começa a carregar (e, num passado intocado, a gerar) em volta.
+  2. **Travessia**, escondida atrás do horizonte: a esfera é lida de uma vez e assentada no outro mundo em lotes de 40 mil blocos por tick, com os dados dos block entities. As máquinas giratórias do Create chegam sem a rede antiga e se ligam à que encontram. O que já havia no lugar de chegada é tomado pela esfera. Depois, tudo o que se move vai junto, no mesmo lugar, jogadores inclusive. Por último, a esfera é esvaziada onde estava.
+  3. **Colapso**: o horizonte cai sobre si mesmo até virar um ponto, a esfera descendo pela garganta do buraco de minhoca. Clarão, estrondo e onda de choque. **Fica uma cratera esférica.**
+  4. **Chegada**: no outro mundo, um ponto de luz no lugar do núcleo se abre até o tamanho da esfera e some, revelando a área. Quem atravessou vê a luz por dentro e a tela clareia.
+- A máquina vai junto, então a volta é ligá-la de novo lá: feixe no Dia Zero e outra massa estelar. Os dois lados do buraco de minhoca ficaram em mundos diferentes, então ele recomeça do zero na chegada. Sem cordão: quem foi com a área volta com ela.
+- O servidor de GameTest não carrega o Dia Zero, então a transferência é testada dentro de um mundo só, deslocada para cima.
 - **Eras** (depois): a máquina de Morris–Thorne–Yurtsever só alcança tempos depois de existir. Ela grava cópias dos chunks em volta (por exemplo, uma por dia de jogo) numa dimensão do passado, e a viagem escolhe a era. O Dia Zero continua sendo a era 0, o mundo pela seed.
 
 ### Paradoxos
@@ -469,7 +472,8 @@ Endgame. A máquina vai junto com o jogador, então não existe contador nem ris
 - [x] Visual próprio do acelerador: pixel art e modelos 3D gerados por script, com prévia isométrica e validador
 - [ ] Volante nos emissores: segura o buraco alguns segundos se a rotação cair (proposta)
 - [ ] Gravímetro: medir o buraco de fora, com Display Link e comparador (proposta)
-- [ ] Etapa 4: levar a área, Âncora e controles
+- [x] Etapa 4: viagem de área com a dobra, cratera e volta (com GameTests)
+- [ ] Eras: cópias do mundo em volta da máquina, para escolher a que tempo a dobra leva
 - [ ] Armadura Sintonizada: viagem pessoal de ida e volta ao Dia Zero; sem ela, o jogador fica preso lá (substitui o cordão de 5 minutos)
 - [ ] Medidor do anel: bloco no estilo do stressômetro do Create, que observa a tubulação e mede o raio do acelerador e do feixe
 - [x] Display Link: anel e energia do feixe no injetor; núcleo e buraco negro no núcleo e no vidro do vaso (com GameTests)

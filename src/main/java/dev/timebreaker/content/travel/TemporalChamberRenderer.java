@@ -129,9 +129,12 @@ public class TemporalChamberRenderer implements BlockEntityRenderer<TemporalCham
 		float holeRadius = BlackHole.schwarzschildRadius(mass);
 		// A horizon whose shadow just covers the sphere.
 		float sphereRadius = machine.getRadius() / BlackHole.SHADOW_FACTOR;
-		float radius = machine.getPhase() == TimeMachine.Phase.DEPARTING
-			? Mth.lerp(progress * progress, holeRadius, sphereRadius)
-			: Mth.lerp(progress, sphereRadius, holeRadius);
+		float radius = switch (machine.getPhase()) {
+			case DEPARTING -> Mth.lerp(progress * progress, holeRadius, sphereRadius);
+			// Held over the ball while it crosses; then the fold takes over drawing it.
+			case FOLDING -> sphereRadius;
+			default -> Mth.lerp(progress, sphereRadius, holeRadius);
+		};
 		BlackHoleRenderer.horizon(poseStack, buffers, CENTER, worldCenter, radius);
 	}
 

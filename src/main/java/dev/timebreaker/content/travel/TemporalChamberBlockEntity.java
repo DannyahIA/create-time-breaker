@@ -14,13 +14,15 @@ import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour
 import dev.timebreaker.TBLang;
 import it.unimi.dsi.fastutil.longs.LongSets;
 import dev.timebreaker.content.core.BlackHole;
-import dev.timebreaker.content.core.Containment;
+import dev.timebreaker.TBDimensions;
 import dev.timebreaker.TBServerConfig;
+import dev.timebreaker.content.core.Containment;
 import dev.timebreaker.content.core.FallingSingularity;
 import dev.timebreaker.content.core.FieldClock;
 import dev.timebreaker.content.core.FieldRegulatorBlockEntity;
 import dev.timebreaker.content.core.Gravity;
 import dev.timebreaker.content.core.Vessel;
+import dev.timebreaker.content.rewind.TemporalArea;
 import dev.timebreaker.content.rewind.TemporalRecorder;
 import dev.timebreaker.content.rewind.TimeJournal;
 import dev.timebreaker.content.ring.Beam;
@@ -32,6 +34,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
@@ -40,6 +43,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
@@ -375,6 +379,48 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 		return !loose && hole.getMass() >= TRIP_MASS;
 	}
 
+	/** What came of asking for a fold, and the part of the machine the field fell short of if that's why it failed. */
+	public record FoldResult(TemporalRecorder.Status status, @Nullable BlockPos shortOf) {}
+
+	/**
+	 * Called by the ring's injector on a discharge set to Day Zero: folds the whole field over to the same place in the
+	 * other world, Day Zero from the present or the present from Day Zero, with the machine in it. It takes the beam at
+	 * Day Zero, a stellar hole to pay for it, and a field that takes all of the machine along.
+	 */
+	public FoldResult foldAcross(ParticleInjectorBlockEntity injector, BlockPos discharger) {
+		if (!(level instanceof ServerLevel serverLevel))
+			return new FoldResult(TemporalRecorder.Status.NO_REGION, null);
+		ResourceKey<Level> to = level.dimension() == Level.OVERWORLD ? TBDimensions.DAY_ZERO
+			: level.dimension() == TBDimensions.DAY_ZERO ? Level.OVERWORLD : null;
+		ServerLevel destination = to == null ? null : serverLevel.getServer().getLevel(to);
+		if (destination == null)
+			return new FoldResult(TemporalRecorder.Status.WRONG_DIMENSION, null);
+		if (injector.getBeamBand() != Beam.Band.DAY_ZERO)
+			return new FoldResult(TemporalRecorder.Status.NOT_DAY_ZERO, null);
+		if (!canSendTraveller())
+			return new FoldResult(TemporalRecorder.Status.NO_MASS, null);
+		float reach = Math.min(fieldRadius, TBServerConfig.maxFoldRadius());
+		BlockPos shortOf = FoldCheck.firstOutside(TemporalArea.Ball.around(worldPosition, reach), FoldCheck.machine(injector, this, discharger));
+		if (shortOf != null)
+			return new FoldResult(TemporalRecorder.Status.FIELD_TOO_SMALL, shortOf);
+		TemporalRecorder.Status status = timeMachine.fold(serverLevel, worldPosition, reach, destination);
+		if (status == TemporalRecorder.Status.OK)
+			spendForTrip();
+		return new FoldResult(status, null);
+	}
+
+	/** Called where a fold set this core down. */
+	void arrivedThroughFold() {
+		timeMachine.arrived();
+		setChanged();
+	}
+
+	/** Called where a fold took this core from: it lives on in the other world, so it's let go of without a breach. */
+	void departedThroughFold() {
+		if (level instanceof ServerLevel serverLevel)
+			timeMachine.stop(serverLevel);
+	}
+
 	/** Takes a trip's worth of mass out of the hole. */
 	public void spendForTrip() {
 		if (hole.spend(TRIP_MASS))
@@ -544,7 +590,10 @@ public class TemporalChamberBlockEntity extends SmartBlockEntity implements IHav
 			.forGoggles(tooltip, 1);
 
 		switch (machine.getPhase()) {
-			case DEPARTING -> TBLang.translate("gui.goggles.core.jump.departing")
+			case DEPARTING -> TBLang.translate(machine.isFolding() ? "gui.goggles.core.jump.folding" : "gui.goggles.core.jump.departing")
+				.style(ChatFormatting.AQUA)
+				.forGoggles(tooltip, 1);
+			case FOLDING -> TBLang.translate("gui.goggles.core.jump.folding")
 				.style(ChatFormatting.AQUA)
 				.forGoggles(tooltip, 1);
 			case REWINDING -> TBLang.translate(machine.isTravelling() ? "gui.goggles.core.jump.travelling" : "gui.goggles.core.jump.rewinding",

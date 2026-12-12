@@ -2,6 +2,7 @@ package dev.timebreaker;
 
 import dev.timebreaker.content.core.GravitationalLensing;
 import dev.timebreaker.content.core.PlungeView;
+import dev.timebreaker.content.travel.FoldView;
 import dev.timebreaker.content.travel.JumpView;
 import dev.timebreaker.content.travel.TemporalChamberRenderer;
 import dev.timebreaker.ponder.TBPonderPlugin;
@@ -31,6 +32,7 @@ public class TimeBreakerClient {
 		NeoForge.EVENT_BUS.addListener(PlungeView::onComputeCameraAngles);
 		NeoForge.EVENT_BUS.addListener(PlungeView::onComputeFov);
 		NeoForge.EVENT_BUS.addListener(JumpView::onClientTick);
+		NeoForge.EVENT_BUS.addListener(FoldView::onClientTick);
 	}
 
 	private static void clientInit(FMLClientSetupEvent event) {
@@ -40,6 +42,7 @@ public class TimeBreakerClient {
 	private static void registerGuiLayers(RegisterGuiLayersEvent event) {
 		event.registerAbove(VanillaGuiLayers.CAMERA_OVERLAYS, TimeBreaker.asResource("plunge"), PlungeView::renderOverlay);
 		event.registerAbove(VanillaGuiLayers.CAMERA_OVERLAYS, TimeBreaker.asResource("jump"), JumpView::renderOverlay);
+		event.registerAbove(VanillaGuiLayers.CAMERA_OVERLAYS, TimeBreaker.asResource("fold"), FoldView::renderOverlay);
 	}
 
 	private static void registerReloadListeners(RegisterClientReloadListenersEvent event) {

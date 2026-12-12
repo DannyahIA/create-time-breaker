@@ -15,6 +15,11 @@ public class TBServerConfig {
 			"Longer histories reach further back and take more memory and disk.")
 		.defineInRange("historyMinutes", 5, 1, 60);
 
+	public static final ModConfigSpec.IntValue MAX_FOLD_RADIUS = BUILDER
+		.comment("Largest field a core can fold over to Day Zero and back, in blocks.",
+			"The whole ball is carried, so a larger one takes longer and more memory at the moment it crosses.")
+		.defineInRange("maxFoldRadius", 64, 8, 128);
+
 	public static final ModConfigSpec.IntValue REWIND_SPEED = BUILDER
 		.comment("How many times faster than it happened a rewind plays back.")
 		.defineInRange("rewindSpeed", 10, 2, 40);
@@ -45,6 +50,14 @@ public class TBServerConfig {
 			return HISTORY_MINUTES.get();
 		} catch (IllegalStateException e) {
 			return HISTORY_MINUTES.getDefault();
+		}
+	}
+
+	public static int maxFoldRadius() {
+		try {
+			return MAX_FOLD_RADIUS.get();
+		} catch (IllegalStateException e) {
+			return MAX_FOLD_RADIUS.getDefault();
 		}
 	}
 

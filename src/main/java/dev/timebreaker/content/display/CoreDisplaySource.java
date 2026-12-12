@@ -63,7 +63,8 @@ public class CoreDisplaySource extends DisplaySource {
 		lines.add(TBLang.translate("display.field", Math.round(core.getFieldReach())).component());
 		TimeMachine machine = core.getTimeMachine();
 		lines.add(switch (machine.getPhase()) {
-			case DEPARTING -> TBLang.translate("gui.goggles.core.jump.departing").component();
+			case DEPARTING -> TBLang.translate(machine.isFolding() ? "gui.goggles.core.jump.folding" : "gui.goggles.core.jump.departing").component();
+			case FOLDING -> TBLang.translate("gui.goggles.core.jump.folding").component();
 			case REWINDING -> TBLang.translate(machine.isTravelling() ? "gui.goggles.core.jump.travelling" : "gui.goggles.core.jump.rewinding",
 				TBLang.formatTicks(machine.getReach())).component();
 			case NONE -> TBLang.translate("display.wormhole", TBLang.formatTicks(machine.getGapTicks())).component();

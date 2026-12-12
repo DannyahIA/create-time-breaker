@@ -13,6 +13,7 @@ import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour
 
 import dev.timebreaker.TBLang;
 import dev.timebreaker.content.rewind.RewindPlayback;
+import dev.timebreaker.content.rewind.TemporalDischargerBlock;
 import dev.timebreaker.content.rewind.RewindRegion;
 import dev.timebreaker.content.rewind.TemporalArea;
 import dev.timebreaker.content.rewind.TemporalRecorder;
@@ -69,6 +70,10 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 	private long lastRewindTicks;
 	private int lastRewindBlocks;
 	private boolean lastWasJump;
+	private boolean lastWasFold;
+	// Where the field fell short of the machine, when that's why the last discharge failed.
+	@Nullable
+	private BlockPos lastShortOf;
 	// A core inside the ring holding a black hole turns discharges into jumps through its wormhole.
 	@Nullable
 	private BlockPos corePos;
@@ -215,13 +220,28 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 	/**
 	 * Called by a temporal discharger. With a black hole held in a core inside the ring, it sends the core's temporal
 	 * field back through the wormhole, or on a trip the world around it; otherwise it spends the beam to rewind the
-	 * area inside the ring. A trip takes the wormhole.
+	 * area inside the ring. A trip takes the wormhole. Set to Day Zero, it folds the core's field over to the other world.
 	 */
-	public void discharge(BlockPos dischargerPos, boolean travel) {
+	public void discharge(BlockPos dischargerPos, TemporalDischargerBlock.Mode mode) {
 		if (level == null || level.isClientSide)
 			return;
 
 		TemporalChamberBlockEntity core = linkedCore();
+		lastShortOf = null;
+		if (mode == TemporalDischargerBlock.Mode.DAY_ZERO) {
+			TemporalChamberBlockEntity.FoldResult result = core == null || !core.holdsHole()
+				? new TemporalChamberBlockEntity.FoldResult(TemporalRecorder.Status.NO_WORMHOLE, null)
+				: core.foldAcross(this, dischargerPos);
+			lastDischarge = result.status();
+			lastShortOf = result.shortOf();
+			lastWasFold = result.status() == TemporalRecorder.Status.OK;
+			if (!lastWasFold)
+				level.playSound(null, dischargerPos, SoundEvents.DISPENSER_FAIL, SoundSource.BLOCKS, 1f, 0.8f);
+			sync();
+			return;
+		}
+		lastWasFold = false;
+		boolean travel = mode == TemporalDischargerBlock.Mode.TRAVEL;
 		if (travel && (core == null || !core.holdsHole())) {
 			lastDischarge = TemporalRecorder.Status.NO_WORMHOLE;
 			level.playSound(null, dischargerPos, SoundEvents.DISPENSER_FAIL, SoundSource.BLOCKS, 1f, 0.8f);
@@ -419,6 +439,12 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 		}
 	}
 
+	/** Called where a fold took the ring from: it lives on in the other world, so this one just stops recording. */
+	public void departedThroughFold() {
+		if (level instanceof ServerLevel serverLevel)
+			recorder.stop(serverLevel);
+	}
+
 	@Override
 	protected void write(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
 		super.write(tag, registries, clientPacket);
@@ -442,6 +468,9 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 		tag.putLong("LastRewindTicks", lastRewindTicks);
 		tag.putInt("LastRewindBlocks", lastRewindBlocks);
 		tag.putBoolean("LastWasJump", lastWasJump);
+		tag.putBoolean("LastWasFold", lastWasFold);
+		if (lastShortOf != null)
+			tag.putLong("ShortOf", lastShortOf.asLong());
 		tag.putBoolean("Wormhole", wormhole);
 		tag.putInt("RecoveryCavities", recoveryCount);
 		tag.putLongArray("LightPorts", toLongs(ports));
@@ -470,6 +499,8 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 		lastRewindTicks = tag.getLong("LastRewindTicks");
 		lastRewindBlocks = tag.getInt("LastRewindBlocks");
 		lastWasJump = tag.getBoolean("LastWasJump");
+		lastWasFold = tag.getBoolean("LastWasFold");
+		lastShortOf = tag.contains("ShortOf") ? BlockPos.of(tag.getLong("ShortOf")) : null;
 		wormhole = tag.getBoolean("Wormhole");
 		recoveryCount = tag.getInt("RecoveryCavities");
 		ports = fromLongs(tag.getLongArray("LightPorts"));
@@ -632,7 +663,11 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 				.style(ChatFormatting.GREEN)
 				.forGoggles(tooltip, 1);
 
-		if (lastDischarge == TemporalRecorder.Status.OK && lastWasJump)
+		if (lastDischarge == TemporalRecorder.Status.OK && lastWasFold)
+			TBLang.translate("gui.goggles.rewind.last_fold")
+				.style(ChatFormatting.GRAY)
+				.forGoggles(tooltip, 1);
+		else if (lastDischarge == TemporalRecorder.Status.OK && lastWasJump)
 			TBLang.translate("gui.goggles.rewind.last_jump", TBLang.formatTicks(lastRewindTicks))
 				.style(ChatFormatting.GRAY)
 				.forGoggles(tooltip, 1);
@@ -641,7 +676,7 @@ public class ParticleInjectorBlockEntity extends SmartBlockEntity implements IHa
 				.style(ChatFormatting.GRAY)
 				.forGoggles(tooltip, 1);
 		else if (lastDischarge != null)
-			TBLang.translate(lastDischarge.langKey())
+			TBLang.translate(lastDischarge.langKey(), lastShortOf == null ? "" : lastShortOf.toShortString())
 				.style(ChatFormatting.GOLD)
 				.forGoggles(tooltip, 1);
 	}
