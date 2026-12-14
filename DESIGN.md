@@ -1,491 +1,491 @@
 # Create: Time Breaker — design
 
-Addon do Create sobre dobrar o tempo com força rotacional. Inspiração livre em Quantum Break (sem usar nomes ou visuais do jogo).
+Create addon about bending time with rotational force. Loosely inspired by Quantum Break (without using names or visuals from the game).
 
-## Base física
+## Physical basis
 
-Máquinas do tempo teóricas em forma de anel:
+Theoretical time machines in ring form:
 
-- **Ronald Mallett**: luz circulando num anel arrasta o espaço-tempo junto (frame dragging).
-- **Amos Ori**: vácuo em forma de rosca cercado de matéria.
-- **Frank Tipler** (cilindro girando) foi a primeira ideia, trocada pelo anel por ser mais interessante de construir.
-- **Alcubierre** (bolha de dobra) é a base do motor de navio e do futuro motor de dobra.
+- **Ronald Mallett**: light circulating in a ring drags spacetime along with it (frame dragging).
+- **Amos Ori**: vacuum in the shape of a torus surrounded by matter.
+- **Frank Tipler** (rotating cylinder) was the first idea, replaced by the ring for being more interesting to build.
+- **Alcubierre** (warp bubble) is the basis of the ship engine and of the future warp engine.
 
-## A máquina: anel acelerador
+## The machine: accelerator ring
 
-### Fase A: túnel acelerador (implementado)
+### Phase A: accelerator tunnel (implemented)
 
-O anel é um tubo de feixe que o jogador passa ao longo de um túnel, como num acelerador de verdade.
+The ring is a beam tube that the player runs along a tunnel, as in a real accelerator.
 
-| Peça | Função |
+| Part | Function |
 |---|---|
-| Tubo do Feixe | Funciona como os canos de fluido do Create: liga em qualquer vizinho (inclusive em cima e embaixo), faz curva sozinho e uma ponta solta fica aberta em linha reta. Reto, usa o modelo do cano de vidro do Create; com curva, as peças de cotovelo do cano de cobre. Tem ajudante de colocação para estender trechos retos. |
-| Dipolo | Ímã de curvatura. Encapsula qualquer tubo (reto ou curva) mantendo as aberturas; a chave inglesa num lado abre ou fecha aquele lado, como os canos encapsulados do Create. |
-| Quadrupolo | Ímã de foco. Encapsula um tubo reto horizontal. |
-| Cavidade RF | Acelera o feixe. Encapsula um tubo reto horizontal e recebe um eixo vertical (por cima ou por baixo). 8 SU por RPM. |
-| Injetor | Controlador do anel, de fora, virado para qualquer peça. Desenha o feixe dentro dos tubos. |
-| Núcleo Temporal | Fase B. Gaiola dentro do anel que segura um mini buraco negro alimentado pelo feixe. |
-| Emissor de Contenção | Fase B. Em pares opostos em volta do núcleo, movido a eixo; segura o buraco negro. |
+| Beam Tube | Works like Create's fluid pipes: connects to any neighbor (including above and below), turns on its own, and a loose end stays open in a straight line. Straight, it uses the model of Create's glass pipe; with a turn, the elbow pieces of the copper pipe. It has a placement helper to extend straight stretches. |
+| Dipole | Bending magnet. Encases any tube (straight or turn) while keeping the openings; the wrench on a side opens or closes that side, like Create's encased pipes. |
+| Quadrupole | Focusing magnet. Encases a straight horizontal tube. |
+| RF Cavity | Accelerates the beam. Encases a straight horizontal tube and receives a vertical shaft (from above or from below). 8 SU per RPM. |
+| Injector | Ring controller, from the outside, facing any part. Draws the beam inside the tubes. |
+| Temporal Core | Phase B. Cage inside the ring that holds a mini black hole fed by the beam. |
+| Containment Emitter | Phase B. In opposite pairs around the core, shaft-driven; holds the black hole. |
 
-Encapsular é clicar com o item no tubo; agachar com a chave inglesa tira a carcaça e devolve o item. Tem uma cena de Ponder ("Montando um Anel Acelerador") para as peças.
+Encasing is clicking with the item on the tube; sneaking with the wrench removes the casing and returns the item. There is a Ponder scene ("Building an Accelerator Ring") for the parts.
 
-### Regras do anel (implementadas)
+### Ring rules (implemented)
 
-- O injetor segue o feixe a partir da peça na frente dele, sempre saindo pela abertura por onde não entrou. O anel fecha quando volta ao começo com cada vizinho abrindo para a peça anterior.
-- Cada peça do anel tem exatamente duas aberturas. Tubos que se juntam em três ou mais direções viram **ramificação**, e o injetor aponta onde.
-- O anel fica num único nível Y (um desvio para cima ou para baixo é reportado).
-- Entre 12 e 1024 peças. Como os tubos fazem curva sozinhos, o anel pode ter qualquer formato, inclusive redondo (em escada).
-- **Curvas**: toda curva precisa de um dipolo a no máximo 2 peças de distância ao longo do anel. Um anel redondo pede um dipolo a cada poucas peças, não um em cada degrau.
-- **Foco**: no máximo 12 peças seguidas sem quadrupolo; senão o injetor aponta onde o feixe se espalha.
-- **Cavidades RF**: o campo de cada uma é a velocidade do eixo (zero se a rede estiver sobrecarregada), com sinal pelo sentido de giro. As que giram ao contrário da maioria empurram o feixe para trás. **Sincronia de fase** = cavidade mais lenta / mais rápida; o campo total é multiplicado por ela. Uma cavidade parada zera o anel.
-- **Campo total** = (campo a favor − campo contra) × sincronia.
-- Os óculos no injetor mostram estado, problema com posição, diâmetro, cavidades, sincronia, cavidades invertidas e campo.
-- Com parte do anel em chunk descarregado, o injetor não muda nada até tudo carregar.
-- O feixe é desenhado por um renderizador do injetor: uma linha de luz no centro dos tubos, com os cantos da escada arredondados (algoritmo de Chaikin) para um anel em escada parecer redondo, e uma cabeça brilhante dando voltas, mais rápida quanto mais energia. Azul sem efeito, verde no nível 1, laranja com faíscas na zona instável, roxo no Dia Zero.
+- The injector follows the beam from the part in front of it, always exiting through the opening it did not enter through. The ring closes when it returns to the start with each neighbor opening toward the previous part.
+- Each part of the ring has exactly two openings. Tubes that join in three or more directions become a **branch**, and the injector points where.
+- The ring stays at a single Y level (a deviation up or down is reported).
+- Between 12 and 1024 parts. Since the tubes turn on their own, the ring can have any shape, including round (in a staircase).
+- **Turns**: every turn needs a dipole at most 2 parts away along the ring. A round ring calls for a dipole every few parts, not one on each step.
+- **Focus**: at most 12 parts in a row without a quadrupole; otherwise the injector points where the beam spreads out.
+- **RF cavities**: the field of each one is the speed of the shaft (zero if the network is overstressed), with a sign based on the direction of rotation. Those that spin opposite to the majority push the beam backward. **Phase synchrony** = slowest cavity / fastest cavity; the total field is multiplied by it. A stopped cavity zeroes the ring.
+- **Total field** = (field in favor − field against) × synchrony.
+- The goggles on the injector show state, problem with position, diameter, cavities, synchrony, inverted cavities, and field.
+- With part of the ring in an unloaded chunk, the injector does not change anything until everything loads.
+- The beam is drawn by a renderer of the injector: a line of light in the center of the tubes, with the corners of the staircase rounded (Chaikin's algorithm) so that a staircase ring looks round, and a bright head going around, faster the more energy there is. Blue with no effect, green at level 1, orange with sparks in the unstable zone, purple on Zero Day.
 
-### Fase B: núcleo de buraco negro (etapa 1 implementada)
+### Phase B: black hole core (stage 1 implemented)
 
-O núcleo segura um mini buraco negro. As relações são as reais, em escala de jogo (código em `content/core/BlackHole.java`):
+The core holds a mini black hole. The relations are the real ones, at game scale (code in `content/core/BlackHole.java`):
 
-- **Raio de Schwarzschild** rₛ = 2GM/c², aqui 0,5 bloco por unidade de massa (era 0,2 antes do vaso).
-- **Sombra** de 2,598 rₛ (luz que passa mais perto cai), **esfera de fótons** em 1,5 rₛ, **borda interna do disco** (órbita estável mais interna, ISCO) em 3 rₛ.
-- **Radiação Hawking**: perde massa a K/M² por tick, então sozinho um buraco de massa M dura M³/3K. Com K = 1/60000: uma semente de 0,125 some em ~2 s, um buraco de 1 de massa dura ~17 min, um de 3 dura horas.
-- **Alimentação pelo feixe**: um feixe no Dia Zero alimenta 1 de massa em 30 s; mais fraco, proporcionalmente menos; abaixo do nível 1, nada.
-- **Massa crítica** √(K/alimentação): só acima dela a alimentação vence a evaporação. O equilíbrio é instável, como na física real: o buraco precisa ser semeado acima da crítica (1,25×) para crescer, e se o feixe enfraquecer abaixo do que a massa precisa, ele encolhe cada vez mais rápido até evaporar num **clarão de Hawking**. No Dia Zero a crítica é 0,1; no começo do nível 1, ~0,22.
-- **Acender**: só com contenção funcionando e o feixe no nível 1 ou acima.
-- **Acreção de Bondi**: no ar livre o buraco engole o ar à taxa Ṁ ∝ ρM², contra a perda de Hawking ∝ 1/M². As duas se igualam em **0,5 de massa**: abaixo disso o buraco ainda evapora, acima o ar vence e ele cresce sozinho, sem o feixe, até passar da contenção e se soltar. No vácuo (ρ = 0) não há acreção.
-- **Limite de Eddington**: a acreção não passa de Ṁ ∝ M, porque a luz do gás esquentando na queda empurra o resto do gás para fora. A partir de 0,625 de massa é esse limite que vale, então o crescimento é exponencial e lento: a massa multiplica por e a cada **5 minutos** (o tempo de Salpeter).
+- **Schwarzschild radius** rₛ = 2GM/c², here 0.5 block per unit of mass (it was 0.2 before the vessel).
+- **Shadow** of 2.598 rₛ (light that passes closer falls in), **photon sphere** at 1.5 rₛ, **inner edge of the disk** (innermost stable orbit, ISCO) at 3 rₛ.
+- **Hawking radiation**: loses mass at K/M² per tick, so on its own a hole of mass M lasts M³/3K. With K = 1/60000: a seed of 0.125 disappears in ~2 s, a hole of 1 mass lasts ~17 min, one of 3 lasts hours.
+- **Feeding by the beam**: a beam on Zero Day feeds 1 mass in 30 s; weaker, proportionally less; below level 1, nothing.
+- **Critical mass** √(K/feeding): only above it does feeding beat evaporation. The equilibrium is unstable, as in real physics: the hole needs to be seeded above the critical mass (1.25×) to grow, and if the beam weakens below what the mass needs, it shrinks faster and faster until it evaporates in a **Hawking flash**. On Day Zero the critical mass is 0.1; at the start of level 1, ~0.22.
+- **Igniting**: only with containment working and the beam at level 1 or above.
+- **Bondi accretion**: in open air the hole swallows the air at the rate Ṁ ∝ ρM², against Hawking loss ∝ 1/M². The two become equal at **0.5 mass**: below that the hole still evaporates, above it the air wins and it grows on its own, without the beam, until it exceeds containment and breaks free. In vacuum (ρ = 0) there is no accretion.
+- **Eddington limit**: accretion does not exceed Ṁ ∝ M, because the light from the gas heating up as it falls pushes the rest of the gas outward. From 0.625 mass onward this limit applies, so growth is exponential and slow: the mass multiplies by e every **5 minutes** (the Salpeter time).
 
-**Contenção** (código em `content/core/Containment.java`): só um buraco negro carregado (Reissner–Nordström) pode ser empurrado por um campo, e só fica parado onde as forças se equilibram.
-- **Emissor de Contenção**: bloco cinético com eixo atrás (como o Motor do Create), frente virada para o núcleo, a até 16 blocos, sem nada no meio. Dispara um **feixe de elétrons** no buraco, que repõe a carga que ele perde por produção de pares e empurra essa carga. 4 SU por RPM.
-- Os emissores funcionam em **pares opostos**; cada eixo segura o que o emissor mais lento do par aguenta. Um par a 128 RPM segura 1 de massa; três pares a 256, 6. Emissor sobrecarregado não segura nada.
-- **Espaço**: a órbita estável mais interna do buraco (3 rₛ) não pode alcançar o emissor mais próximo nem a parede do vaso; mais perto, as forças de maré arrancariam o bloco. A capacidade é o menor entre o que os emissores seguram e o que cabe no espaço.
-- O injetor só alimenta até a capacidade, então o buraco para de crescer nela. O ar engolido não tem como ser recusado.
-- **Ponto de ruptura**: acima da capacidade o buraco fica **sob tensão**, mas os feixes ainda o seguram até 110% dela. Passou disso por 2 s, ele **se solta** (ver Rompimento). Um buraco cheio com o vaso vazando leva ~30 s para chegar lá: tempo para tapar o vazamento.
+**Containment** (code in `content/core/Containment.java`): only a charged black hole (Reissner–Nordström) can be pushed by a field, and it only stays still where the forces balance.
+- **Containment Emitter**: kinetic block with a shaft at the back (like the Create Motor), front facing the core, up to 16 blocks away, with nothing in between. It fires an **electron beam** at the hole, which replenishes the charge it loses through pair production and pushes that charge. 4 SU per RPM.
+- The emitters work in **opposing pairs**; each axis holds what the slowest emitter in the pair can handle. One pair at 128 RPM holds 1 mass; three pairs at 256, 6. An overloaded emitter holds nothing.
+- **Space**: the hole's innermost stable orbit (3 rₛ) cannot reach the nearest emitter or the vessel wall; any closer, and tidal forces would tear the block away. Capacity is the smaller of what the emitters hold and what fits in the space.
+- The injector only feeds up to capacity, so the hole stops growing at it. Swallowed air cannot be refused.
+- **Breaking point**: above capacity the hole is **under strain**, but the beams still hold it up to 110% of it. Past that for 2 s, it **breaks free** (see Breach). A full hole with the vessel leaking takes ~30 s to get there: time to plug the leak.
 
-**Viagem ao Dia Zero**: precisa de um buraco **estelar** (pelo menos 1 de massa, logo pelo menos um par de emissores a 128 RPM e um vaso, já que acima de 0,5 o ar o faria crescer sozinho) e o feixe no Dia Zero. A viagem tira 1 de massa.
+**Travel to Day Zero**: requires a **stellar** hole (at least 1 mass, so at least one pair of emitters at 128 RPM and a vessel, since above 0.5 the air would make it grow on its own) and the beam at Day Zero. The trip takes 1 mass.
 
-**Visual sem shader** (`BlackHoleRenderer`): esfera preta com o tamanho da sombra (2,598 rₛ, que é como um buraco de Schwarzschild aparece de qualquer distância), anel de fótons sempre virado para a câmera, disco de acreção de 3 rₛ a 5 rₛ com temperatura ∝ r^(−3/4) e órbitas ∝ r^(−3/2) (o interior gira mais rápido). O disco para antes da parede do vaso. O núcleo é uma gaiola aberta para o buraco aparecer lá dentro.
+**Visuals without shaders** (`BlackHoleRenderer`): black sphere the size of the shadow (2.598 rₛ, which is how a Schwarzschild hole appears from any distance), photon ring always facing the camera, accretion disk from 3 rₛ to 5 rₛ with temperature ∝ r^(−3/4) and orbits ∝ r^(−3/2) (the inside spins faster). The disk stops before the vessel wall. The core is an open cage so the hole shows inside it.
 
-Os óculos no núcleo mostram o vaso (selado, vazando e onde, ou ausente), a contenção (capacidade, cada par e se o espaço limita), o tier, a massa e a capacidade, rₛ e sombra, o raio do campo temporal, aviso de que o buraco está engolindo o ar, aviso de contenção fraca, quanto tempo ele dura sem alimentação e se já dá para viajar.
+The goggles on the core show the vessel (sealed, leaking and where, or absent), the containment (capacity, each pair and whether space is the limit), the tier, the mass and the capacity, rₛ and shadow, the radius of the temporal field, a warning that the hole is swallowing air, a weak-containment warning, how long it lasts without feeding, and whether travel is already possible.
 
-### Rompimento que cresce devagar (implementado)
+### Slowly growing breach (implemented)
 
-Quando os feixes cedem, o buraco **se solta**, mas não cai: ele é carregado, e o campo magnético do anel o prende no lugar, como uma partícula numa armadilha de Penning. Solto:
-- **cresce sozinho** com o ar que houver (Bondi, limitado por Eddington: ×e a cada 5 min), sem o feixe para alimentá-lo nem regulá-lo;
-- **engole o que está em volta aos poucos**: a cada tick, 6 blocos ao acaso dentro da sombra + 0,5 bloco somem, então a destruição se espalha como uma mancha, como a escuridão do Dimensional Doors. Cada bloco soma 0,0001 de massa. Inquebráveis e a própria gaiola do núcleo ficam;
-- **puxa** tudo em volta (ver Gravidade); com o vaso quebrado, ninguém está protegido;
-- treme no centro da armadilha, os feixes de carga não o alcançam mais e os aros ficam laranja.
+When the beams give way, the hole **breaks free**, but it does not fall: it is charged, and the ring's magnetic field traps it in place, like a particle in a Penning trap. Free:
+- **grows on its own** on whatever air there is (Bondi, limited by Eddington: ×e every 5 min), with no beam to feed it or regulate it;
+- **swallows what is around it little by little**: each tick, 6 random blocks within the shadow + 0.5 block disappear, so the destruction spreads like a stain, like the darkness in Dimensional Doors. Each block adds 0.0001 mass. Unbreakable blocks and the core cage itself remain;
+- **pulls** everything around it (see Gravity); with the vessel broken, nobody is protected;
+- shakes at the center of the trap, the charge beams no longer reach it, and the hoops turn orange.
 
-Como acaba:
-- **Recaptura**: assim que a contenção volta a segurar a massa dele (mais RPM nos emissores, vaso refeito e maior), ele volta ao normal. Como ele cresce, quanto antes melhor; com mais de 6 de massa nenhuma contenção segura.
-- **Derrubar**: o campo do anel segura até 1 de massa por 1000 de energia do feixe. Se o feixe parar (corte da redstone, injetor removido) ou o buraco passar desse limite, ele **cai**: atravessa a matéria engolindo um poço até algo inquebrável (rocha-mãe) ou o fundo do mundo, puxando e engolindo o que estiver perto, e some num clarão de Hawking lá embaixo. Parar o feixe cedo é a válvula de emergência: o poço sai mais estreito.
-- Quebrar o núcleo com um buraco dentro também o derruba.
-- Viagens ficam bloqueadas enquanto ele estiver solto.
+How it ends:
+- **Recapture**: as soon as containment can hold its mass again (more RPM on the emitters, vessel rebuilt and larger), it returns to normal. Since it grows, the sooner the better; above 6 mass no containment holds it.
+- **Drop it**: the ring's field holds up to 1 mass per 1000 beam energy. If the beam stops (redstone cut, injector removed) or the hole passes that limit, it **falls**: it passes through matter swallowing a shaft down to something unbreakable (bedrock) or the bottom of the world, pulling and swallowing whatever is nearby, and vanishes in a Hawking flash down below. Stopping the beam early is the emergency valve: the shaft comes out narrower.
+- Breaking the core with a hole inside also drops it.
+- Travel is blocked while it is free.
 
-### Etapa 3: máquina do tempo de Morris–Thorne–Yurtsever (implementada)
+### Stage 3: Morris–Thorne–Yurtsever time machine (implemented)
 
-Código em `content/core/Wormhole.java` e `content/travel/TimeMachine.java`.
+Code in `content/core/Wormhole.java` and `content/travel/TimeMachine.java`.
 
-**A física.** Um buraco negro preso no núcleo segura aberto um buraco de minhoca. Uma boca fica parada no núcleo e a outra é levada pelo feixe em volta do anel. Pelo paradoxo dos gêmeos, a boca que anda envelhece menos, e as duas se separam no tempo por **Δt = ∫(1 − 1/γ) dt** (Morris, Thorne e Yurtsever, 1988; o Thorne é o consultor científico do *Interestelar*).
-- **γ do feixe**: a energia do feixe é lida como a energia cinética de cada próton em MeV, então γ = 1 + E/938,272. No Nível 1 (1500) γ ≈ 2,6, e a boca ganha 0,62 s de distância por segundo; no Dia Zero (7000) γ ≈ 8,5, e ganha 0,88 s por segundo.
-- **Proteção cronológica** (Hawking e Thorne): a distância só cresce enquanto a máquina roda, então nada volta a antes de o buraco de minhoca abrir. Se o buraco negro some (evapora, se solta ou cai), o buraco de minhoca colapsa, e a distância e a gravação vão junto.
-- O **Dia Zero** continua sendo outro ramo (um universo irmão com a mesma seed), alcançado pelo buraco negro e não por essa máquina.
+**The physics.** A black hole trapped in the core holds a wormhole open. One mouth stays still in the core and the other is carried by the beam around the ring. By the twin paradox, the moving mouth ages less, and the two separate in time by **Δt = ∫(1 − 1/γ) dt** (Morris, Thorne and Yurtsever, 1988; Thorne is the scientific consultant on *Interstellar*).
+- **Beam γ**: the beam energy is read as the kinetic energy of each proton in MeV, so γ = 1 + E/938.272. At Level 1 (1500) γ ≈ 2.6, and the mouth gains 0.62 s of separation per second; at Day Zero (7000) γ ≈ 8.5, and it gains 0.88 s per second.
+- **Chronology protection** (Hawking and Thorne): the separation only grows while the machine runs, so nothing goes back to before the wormhole opened. If the black hole disappears (evaporates, breaks free or falls), the wormhole collapses, and the separation and the recording go with it.
+- **Day Zero** remains another branch (a sibling universe with the same seed), reached through the black hole and not through this machine.
 
-**A área.** O núcleo grava no diário temporal (fase C) a **esfera do campo temporal**, a que os três aros marcam, com o raio do campo na capacidade da contenção, sem limite de tamanho. Guarda até 5 min, como o anel. Mudar a capacidade muda a área e recomeça a gravação.
+**The area.** The core records in the temporal journal (phase C) the **temporal field sphere**, the one the three hoops mark out, with the field radius at containment capacity, with no size limit. It keeps up to 5 min, like the ring. Changing the capacity changes the area and restarts the recording.
 
-**O salto.** Com um buraco negro preso num núcleo dentro do anel, o Descarregador Temporal passa a mandar a esfera para trás, em vez de rebobinar o interior do anel. O salto alcança a gravação mais antiga dentro da distância entre as bocas e gasta essa distância. Sem buraco no núcleo, o rebobinar do Nível 1 continua como antes.
-1. **Partida (10 s).** O poço do campo se aprofunda.
-   - **De fora**, um horizonte cresce sobre a esfera, com a lente gravitacional em volta, até ela sumir por completo.
-   - **De dentro**, os relógios desaceleram em relação ao lado de fora. O céu corre cada vez mais rápido, até ~400 vezes no fim (o planeta de Miller), e a luz que chega de fora fica azulada.
-2. **Timelapse ao contrário.** Um clarão, e o campo toca o diário de trás para frente, cerca de 10 vezes mais rápido, com partículas de portal invertido: blocos se desmontam, mobs e jogadores andam de ré.
-   - **De fora**, o horizonte encolhe revelando a área já no passado.
-   - **De dentro**, o céu volta até a hora certa.
-3. Só o céu deste cliente é mexido: o tempo do servidor segue normal e retoma no fim.
+**The jump.** With a black hole trapped in a core inside the ring, the Temporal Discharger instead sends the sphere backward, rather than rewinding the inside of the ring. The jump reaches the oldest recording within the separation between the mouths and spends that separation. With no hole in the core, the Level 1 rewind continues as before.
+1. **Departure (10 s).** The field's well deepens.
+   - **From outside**, a horizon grows over the sphere, with gravitational lensing around it, until it disappears completely.
+   - **From inside**, clocks slow down relative to the outside. The sky races faster and faster, up to ~400 times at the end (Miller's planet), and the light arriving from outside turns blue-shifted.
+2. **Reverse timelapse.** A flash, and the field plays the journal backward, about 10 times faster, with inverted portal particles: blocks unbuild themselves, mobs and players walk backward.
+   - **From outside**, the horizon shrinks revealing the area already in the past.
+   - **From inside**, the sky returns to the right time.
+3. Only this client's sky is touched: server time continues normally and resumes at the end.
 
-O que o rebobinar não toca continua igual: máquinas, a tag `rewind_immune`, o vidro e os emissores, e as peças giratórias do Create.
+What rewind does not touch stays the same: machines, the `rewind_immune` tag, the glass and the emitters, and Create's rotating parts.
 
-**Óculos.**
-- No **núcleo**: a distância entre as bocas e o γ, até onde uma descarga chega e quanto está gravado, a fase do salto e o último salto.
-- No **injetor**: avisam que o buraco de minhoca de um núcleo está aberto.
+**Goggles.**
+- On the **core**: the distance between the mouths and γ, how far a discharge reaches and how much is recorded, the phase of the jump and the last jump.
+- On the **injector**: they warn that a core's wormhole is open.
 
-### Singularidade descontrolada (esboço)
+### Runaway singularity (sketch)
 
-**Quando um buraco não para mais de crescer.** Ele cresce sozinho sempre que a acreção vence a radiação Hawking, ou seja, acima da massa de Bondi do meio em volta: M_B = (K / (B·ρ))^(1/4).
-- No **ar**: 0,5 de massa (o número que o jogo já usa).
-- Na **rocha**, ~2000 vezes mais densa: 0,5 / 2000^(1/4) ≈ **0,075**. Na prática, qualquer buraco que pare dentro da terra.
-- Acima disso, com matéria em volta, ele nunca mais para: o limite de Eddington só deixa o crescimento lento (×e a cada 5 min), não o detém.
+**When a hole no longer stops growing.** It grows on its own whenever accretion beats Hawking radiation, that is, above the Bondi mass of the surrounding medium: M_B = (K / (B·ρ))^(1/4).
+- In **air**: 0.5 mass (the number the game already uses).
+- In **rock**, ~2000 times denser: 0.5 / 2000^(1/4) ≈ **0.075**. In practice, any hole that stops inside the ground.
+- Above that, with matter around it, it never stops again: the Eddington limit only makes growth slow (×e every 5 min), it does not halt it.
 
-Hoje o buraco que cai some num clarão ao bater na rocha-mãe. Isso é um **atalho de jogo, não física**: um buraco acima da massa de Bondi pararia ali e continuaria comendo.
+Today a falling hole vanishes in a flash when it hits bedrock. That is a **game shortcut, not physics**: a hole above the Bondi mass would stop there and keep eating.
 
-**Como seria em jogo:** ao parar na rocha-mãe (ou em qualquer lugar), um buraco abaixo de 0,5 evapora devagar, como faria de verdade (dura no máximo ~2 min). Acima disso, vira uma **singularidade descontrolada** e come uma esfera cada vez maior:
+**How it would work in game:** upon stopping on bedrock (or anywhere), a hole below 0.5 evaporates slowly, as it truly would (lasting at most ~2 min). Above that, it becomes a **runaway singularity** and eats an ever-larger sphere:
 
-| Tempo depois de parar | Massa (partindo de 2) | Raio comido |
+| Time after stopping | Mass (starting from 2) | Radius eaten |
 |---|---|---|
-| 5 min | 5,4 | ~8 blocos |
-| 15 min | 40 | ~53 blocos |
-| 30 min | 800 | ~1000 blocos |
+| 5 min | 5.4 | ~8 blocks |
+| 15 min | 40 | ~53 blocks |
+| 30 min | 800 | ~1000 blocks |
 
-- O escalonamento é exponencial: se ninguém fizer nada, ela come o mundo. Fica atrás de uma opção de servidor (ligada / desligada / raio máximo).
-- **Sugar os blocos ao redor**, como o míssil de antimatéria / buraco negro do ICBM (o mod antigo). Em vez de sumir no lugar, os blocos dentro do alcance de maré se soltam como blocos caindo (entidades), giram em espiral e são puxados para o buraco. Aí se vê o mundo sendo arrancado e sugado. Física: as forças de maré (∝ M/r³) vencem a coesão do bloco antes de a gravidade o engolir; o alcance de "arrancar" é maior que o de engolir. Limitar quantos blocos voam ao mesmo tempo, para não pesar.
-- Para comparação, na física real o mesmo buraco dentro da Terra levaria mais que a idade do universo para comê-la (Giddings & Mangano, 2008), porque o tempo de Salpeter real é de ~45 milhões de anos; o jogo comprime isso em 5 minutos.
+- The scaling is exponential: if nobody does anything, it eats the world. It sits behind a server option (on / off / maximum radius).
+- **Suck in the blocks around it**, like the antimatter / black hole missile from ICBM (the old mod). Instead of vanishing in place, blocks within tidal range come loose as falling blocks (entities), spiral, and are pulled into the hole. Then you see the world being torn away and sucked in. Physics: tidal forces (∝ M/r³) beat the block's cohesion before gravity swallows it; the "tear away" range is larger than the swallowing range. Limit how many blocks fly at the same time, so it does not get heavy.
+- For comparison, in real physics the same hole inside Earth would take longer than the age of the universe to eat it (Giddings & Mangano, 2008), because the real Salpeter time is ~45 million years; the game compresses that into 5 minutes.
 
-**Como conter depois** (ideias, todas com base física):
-1. **Matar de fome**: um vaso de vácuo em volta corta a acreção. Ela para de crescer, mas só evapora em M³/3K (60 h para uma de 6), então isso só ganha tempo.
-2. **Lançar para o espaço**: ela é carregada, então um campo elétrico a empurra. Uma coluna de emissores em volta dela funciona como **canhão de massa**, acelerando-a para cima até passar do limite de construção e sair do mundo. É um desafio de engenharia bem Create: precisa de força em todos os estágios ao mesmo tempo.
-3. **Drenar pelo processo de Penrose**: um buraco girando (Kerr) perde até 29% da massa quando se extrai a energia de rotação dele, jogando matéria na ergosfera de modo que parte escape com mais energia do que entrou. Um **Extrator de Penrose** encolheria o buraco gerando muita força rotacional. Seria a fonte de energia de fim de jogo do mod.
-4. **Bomba de buraco negro** (Press & Teukolsky, 1972): um espelho em volta de um buraco girando amplifica ondas a cada reflexão. É a mesma família do Penrose, mas perigosa se o espelho aguentar demais.
-5. **Despejar no tempo**: com a viagem de área (etapa 3), levar a esfera que contém o buraco para o Dia Zero. Isso só muda o problema de lugar, a não ser que o destino seja um passado sem matéria em volta.
+**How to contain it afterwards** (ideas, all with a physical basis):
+1. **Starve it**: a vacuum vessel around it cuts off accretion. It stops growing, but only evaporates in M³/3K (60 h for one of 6), so that only buys time.
+2. **Launch it into space**: it is charged, so an electric field pushes it. A column of emitters around it works as a **mass driver**, accelerating it upward until it passes the build limit and leaves the world. It is a very Create engineering challenge: it needs force at every stage at the same time.
+3. **Drain it via the Penrose process**: a spinning hole (Kerr) loses up to 29% of its mass when its rotational energy is extracted, throwing matter into the ergosphere so that part escapes with more energy than it entered with. A **Penrose Extractor** would shrink the hole while generating a lot of rotational force. It would be the mod's endgame power source.
+4. **Black hole bomb** (Press & Teukolsky, 1972): a mirror around a spinning hole amplifies waves at each reflection. It is the same family as Penrose, but dangerous if the mirror holds up too long.
+5. **Dump it in time**: with area travel (stage 3), take the sphere containing the hole to Day Zero. That only moves the problem elsewhere, unless the destination is a past with no matter around it.
 
-### Vaso, aros e tiers (implementado)
+### Vessel, rings and tiers (implemented)
 
-**Vaso de vácuo** (código em `content/core/Vessel.java`): uma casca fechada de **Vidro de Contenção** em volta do núcleo, com os emissores embutidos na parede (tag `timebreaker:vessel_walls`).
-- O vidro é **safira sintética**, o material das janelas de vácuo de verdade: transparente e com a resistência a explosões da obsidiana. Precisa de picareta de ferro.
-- **Detecção**: a partir do núcleo, inunda tudo que não é parede. Se a inundação passa de 16 blocos do núcleo em qualquer direção, a casca tem um buraco, e os óculos apontam onde: o bloco do caminho de fuga com parede dos dois lados (uma vidraça faltando) ou, se não houver, o primeiro ao lado de uma parede.
-- **Selado**: o buraco engole o pouco ar de dentro e fica no vácuo, sem acreção de Bondi. O raio interno (distância até a parede mais próxima) limita o tamanho do buraco pela regra do espaço.
-- **Proteção**: o que puxa quem está fora é o ar correndo para dentro do buraco e a gravidade de perto. Atrás do vidro não há ar correndo, e a parede segura, então **ninguém fora do vaso é puxado**. Quem estiver dentro continua sendo.
-- Varredura a cada 2 s; o vidro é imune ao rebobinar.
-- **Painel**: com o vaso fechado, o núcleo fica fora de alcance (e perto demais do buraco). Usar qualquer vidro do vaso com a mão vazia aciona o núcleo lá dentro. A volta do Dia Zero é no ponto de onde o jogador partiu, e não mais em cima da câmara, que agora fica dentro do vaso.
+**Vacuum vessel** (code in `content/core/Vessel.java`): a closed shell of **Containment Glass** around the core, with the emitters embedded in the wall (tag `timebreaker:vessel_walls`).
+- The glass is **synthetic sapphire**, the material of real vacuum windows: transparent and with the blast resistance of obsidian. It requires an iron pickaxe.
+- **Detection**: from the core, it floods everything that is not wall. If the flood goes more than 16 blocks from the core in any direction, the shell has a hole, and the goggles point to where: the block on the escape path with wall on both sides (a missing pane) or, if there is none, the first one beside a wall.
+- **Sealed**: the hole swallows the little air inside and sits in vacuum, with no Bondi accretion. The inner radius (distance to the nearest wall) limits the hole's size by the space rule.
+- **Protection**: what pulls those outside is the air rushing into the hole and close-range gravity. Behind the glass there is no rushing air, and the wall holds, so **nobody outside the vessel is pulled**. Whoever is inside still is.
+- Scan every 2 s; the glass is immune to rewind.
+- **Panel**: with the vessel closed, the core is out of reach (and too close to the hole). Using any vessel glass with an empty hand activates the core inside. The return from Day Zero is at the point the player departed from, and no longer on top of the chamber, which now sits inside the vessel.
 
-**Tiers** (`BlackHole.Tier`), com os nomes das classes reais:
+**Tiers** (`BlackHole.Tier`), with the names of the real classes:
 
-| Tier | Massa | rₛ (blocos) | Sombra (diâmetro) | Campo temporal (raio) |
+| Tier | Mass | rₛ (blocks) | Shadow (diameter) | Temporal field (radius) |
 |---|---|---|---|---|
-| I Micro | < 0,25 | < 0,125 | < 0,65 | < 1,3 |
-| II Primordial | 0,25 a 1 | 0,125 a 0,5 | 0,65 a 2,6 | 1,3 a 5,1 |
-| III Estelar | 1 a 2,5 | 0,5 a 1,25 | 2,6 a 6,5 | 5,1 a 12,8 |
-| IV Intermediário | 2,5 a 4,5 | 1,25 a 2,25 | 6,5 a 11,7 | 12,8 a 23 |
-| V Supermassivo | 4,5 a 6 | 2,25 a 3 | 11,7 a 15,6 | 23 a 31 |
+| I Micro | < 0.25 | < 0.125 | < 0.65 | < 1.3 |
+| II Primordial | 0.25 to 1 | 0.125 to 0.5 | 0.65 to 2.6 | 1.3 to 5.1 |
+| III Stellar | 1 to 2.5 | 0.5 to 1.25 | 2.6 to 6.5 | 5.1 to 12.8 |
+| IV Intermediate | 2.5 to 4.5 | 1.25 to 2.25 | 6.5 to 11.7 | 12.8 to 23 |
+| V Supermassive | 4.5 to 6 | 2.25 to 3 | 11.7 to 15.6 | 23 to 31 |
 
-- O teto de 6 vem dos três pares de emissores a 256 RPM. Um buraco de 6 precisa de 9 blocos de espaço (3 rₛ), ou seja, um vaso de pelo menos 19 de largura.
-- O disco esfria com a massa, T ∝ M^(−1/4): o micro queima branco-azulado e o supermassivo brilha laranja.
-- Viajar ao Dia Zero pede o tier III.
+- The cap of 6 comes from the three pairs of emitters at 256 RPM. A hole of 6 needs 9 blocks of space (3 rₛ), that is, a vessel at least 19 wide.
+- The disk cools with mass, T ∝ M^(−1/4): the micro burns blue-white and the supermassive glows orange.
+- Traveling to Day Zero requires tier III.
 
-**Três aros = campo temporal**: marcam a esfera onde os relógios andam 5% mais devagar que longe do buraco. Da dilatação gravitacional 1 − √(1 − rₛ/r) = ε sai r = rₛ / (2ε − ε²) ≈ 10,26 rₛ, quatro vezes a sombra. Cada aro gira em torno de um eixo próprio, como uma esfera armilar, e juntos varrem a esfera que a viagem vai levar junto (etapa 3). O raio abre suavemente quando o buraco cresce. Os feixes de carga dos emissores aparecem como raios azuis até o buraco.
+**Three rings = temporal field**: they mark the sphere where clocks run 5% slower than far from the hole. From gravitational dilation 1 − √(1 − rₛ/r) = ε comes r = rₛ / (2ε − ε²) ≈ 10.26 rₛ, four times the shadow. Each ring rotates around its own axis, like an armillary sphere, and together they sweep the sphere that travel will take along (stage 3). The radius opens smoothly when the hole grows. The emitters' charge beams appear as blue rays reaching to the hole.
 
-**Gravidade** (`Gravity.java`): aceleração de Newton a = GM/r², que com rₛ = 2GM/c² vira a = (c²/2)·rₛ/r²; em jogo, 1·rₛ/r² blocos/tick², com teto de 0,2 e alcance até onde cai para 0,004 (≈16·√rₛ blocos). Dentro de 2 rₛ, a órbita marginalmente ligada, quem cai do repouso não tem mais como escapar: criaturas são despedaçadas pelas marés na hora, itens e projéteis somem, e jogadores entram na **espaguetificação**. Vale para o núcleo (respeitando o vaso), para o buraco solto e para o que cai. Jogadores se movem no próprio cliente, então a atração sobre o jogador é aplicada lá; o servidor puxa o resto e decide quem foi capturado. Jogadores no criativo e espectadores não são puxados.
+**Gravity** (`Gravity.java`): Newton's acceleration a = GM/r², which with rₛ = 2GM/c² becomes a = (c²/2)·rₛ/r²; in game, 1·rₛ/r² blocks/tick², with a ceiling of 0.2 and range out to where it falls to 0.004 (≈16·√rₛ blocks). Within 2 rₛ, the marginally bound orbit, whoever falls from rest can no longer escape: creatures are torn apart by the tides instantly, items and projectiles vanish, and players enter **spaghettification**. This applies to the core (respecting the vessel), to the loose hole, and to what falls in. Players move on their own client, so the attraction on the player is applied there; the server pulls the rest and decides who was captured. Players in creative and spectators are not pulled.
 
-**Espaguetificação**: efeito de 5 s que prende o jogador (velocidade, pulo e gravidade zerados, sem cura por leite) e mostra a queda; no fim, dano `timebreaker:spaghettification`, que ignora armadura, efeitos e totem. Mensagem de morte própria.
+**Spaghettification**: a 5 s effect that holds the player (velocity, jumping and gravity zeroed, not curable with milk) and shows the fall; at the end, damage `timebreaker:spaghettification`, which ignores armor, effects and totem. Its own death message.
 
-**A queda vista de dentro** (`PlungeView` + o mesmo shader de lente com o uniform `Plunge`), seguindo as simulações de observadores caindo num buraco negro:
-- a sombra cresce a partir do centro da tela até tomar tudo, com o céu espremido num anel brilhante em volta (a própria lente);
-- a luz que cai junto chega com **desvio para o azul**;
-- as **marés** esticam a imagem ao longo da queda e a apertam na transversal;
-- **aberração**: o campo de visão abre e o mundo à frente se junta no centro; a câmera gira devagar;
-- no fim, tudo apaga.
-Sem o shader (shaderpack ou configuração), a tela azula e escurece.
+**The fall seen from inside** (`PlungeView` + the same lensing shader with the `Plunge` uniform), following simulations of observers falling into a black hole:
+- the shadow grows from the center of the screen until it takes over everything, with the sky squeezed into a bright ring around it (the lens itself);
+- the light falling in alongside arrives **blueshifted**;
+- the **tides** stretch the image along the fall and squeeze it transversely;
+- **aberration**: the field of view opens up and the world ahead gathers at the center; the camera rotates slowly;
+- at the end, everything goes dark.
+Without the shader (shaderpack or configuration), the screen turns blue and darkens.
 
-### Etapa 2: lente gravitacional (implementada, refeita como traçador de geodésicas)
+### Stage 2: gravitational lensing (implemented, redone as a geodesic tracer)
 
-Shader de pós-processamento (`assets/timebreaker/shaders/program/lensing.fsh`) aplicado depois do mundo e antes da mão. Na primeira versão ele só deslocava a imagem; agora faz o que as simulações fazem (Luminet 1979, o DNGR do *Interestelar*): segue o fóton de cada pixel de volta pela geodésica.
+Post-processing shader (`assets/timebreaker/shaders/program/lensing.fsh`) applied after the world and before the hand. In the first version it only displaced the image; now it does what the simulations do (Luminet 1979, the DNGR from *Interstellar*): it follows each pixel's photon back along the geodesic.
 
-- **Raio do pixel**: reconstruído no mundo a partir do buffer de profundidade e da inversa da projeção. Nada depende de onde o buraco está na tela.
-- **Traçado** (pixels a menos de ~14 rₛ do buraco): a órbita do fóton fica no plano do raio e do buraco, onde a equação de Binet, U'' = −U + 1,5U² com U = rₛ/r, é integrada por RK4 sobre o ângulo da órbita. A cada passo:
-  - passou do horizonte: preto (a **sombra** sai sozinha, com 2,598 rₛ);
-  - cruzou o plano do disco entre 3 rₛ e a borda: soma a luz do disco e segue (o disco é semitransparente);
-  - percorreu a distância da cena (pelo buffer de profundidade): achou o mundo, que aparece com o desvio que a luz dele acumulou;
-  - saiu para longe: a luz vem da direção de saída, tirada da imagem, ou da cor do céu e da neblina quando essa direção está fora da tela;
-  - fóton que fica girando na esfera de fótons nunca sai: preto.
-- **Disco de acreção procedural**, desenhado pelo próprio traçador:
-  - temperatura de Shakura–Sunyaev, T ∝ r^(−3/4)(1 − √(r_in/r))^(1/4), com pico em 49/36 r_in;
-  - órbita kepleriana a √(rₛ/2(r − rₛ)) da velocidade da luz; **Doppler relativístico**, com o lado que vem na sua direção azulado e mais brilhante (∝ g³) e o que se afasta avermelhado;
-  - **desvio gravitacional para o vermelho**, √(1 − rₛ/r);
-  - faixas de turbulência cisalhadas pelas órbitas, mais rápidas por dentro;
-  - discos de buracos maiores são mais frios (T ∝ M^(−1/4));
-  - borda externa entre 4 e 8 rₛ, conforme o espaço no vaso.
-  O anel de fótons e a imagem do disco arqueando por cima e por baixo da sombra aparecem sozinhos.
-- **Fora da região traçada** o desvio é aplicado direto, com a **lente estendida**: o desvio de campo fraco integrado ao longo do caminho real, cada trecho pesado pela distância até a fonte:
+- **Pixel ray**: reconstructed in the world from the depth buffer and the inverse projection. Nothing depends on where the hole is on screen.
+- **Tracing** (pixels less than ~14 rₛ from the hole): the photon's orbit lies in the plane of the ray and the hole, where the Binet equation, U'' = −U + 1.5U² with U = rₛ/r, is integrated by RK4 over the orbit angle. At each step:
+  - crossed the horizon: black (the **shadow** emerges on its own, at 2.598 rₛ);
+  - crossed the disk plane between 3 rₛ and the edge: adds the disk's light and continues (the disk is semitransparent);
+  - traveled the scene distance (from the depth buffer): found the world, which appears with the shift its light accumulated;
+  - exited far away: the light comes from the exit direction, taken from the image, or from the sky and fog color when that direction is off screen;
+  - a photon that keeps circling in the photon sphere never exits: black.
+- **Procedural accretion disk**, drawn by the tracer itself:
+  - Shakura–Sunyaev temperature, T ∝ r^(−3/4)(1 − √(r_in/r))^(1/4), peaking at 49/36 r_in;
+  - Keplerian orbit at √(rₛ/2(r − rₛ)) of the speed of light; **relativistic Doppler**, with the side coming toward you blueshifted and brighter (∝ g³) and the side moving away redshifted;
+  - **gravitational redshift**, √(1 − rₛ/r);
+  - turbulence bands sheared by the orbits, faster on the inside;
+  - disks of larger holes are colder (T ∝ M^(−1/4));
+  - outer edge between 4 and 8 rₛ, depending on the space in the vessel.
+  The photon ring and the image of the disk arching over and under the shadow appear on their own.
+- **Outside the traced region** the shift is applied directly, with the **extended lens**: the weak-field shift integrated along the real path, each segment weighted by the distance to the source:
   w = [√(b² + s²) − (b² − a·s)/√(b² + a²)] / 2(a + s),
-  com a = distância até o ponto de maior aproximação e s = o que falta dali até a fonte. Com olho e fonte longe, vira a lente fina D_ls/D_s. Para o que está na frente do buraco, cai a zero. E continua suave com o olho ao lado do buraco: era aí que as duas versões anteriores mostravam a **costura**, porque cortavam o efeito onde o ponto de maior aproximação passava pelo olho.
-- A deflexão total em campo fraco usa a série de quarta ordem (Keeton & Petters 2005): 2/x + 15π/(16x²) + 16/(3x³) + 3465π/(1024x⁴).
-- `LensingMath` espelha a conta em Java, e os GameTests a conferem:
-  - concorda com a série de campo fraco longe do buraco e cresce até o anel de fótons;
-  - as duas formas batem na troca;
-  - o peso do caminho vira a lente fina longe do buraco, some na frente dele e não salta quando o ponto de maior aproximação passa pelo olho.
-- Só o buraco de maior tamanho aparente recebe o traçado; os outros ficam com o visual geométrico (esfera, disco e anel).
-- Com um shaderpack do Iris/Oculus ativo, ou com `gravitationalLensing = false` na configuração de cliente, volta o visual geométrico.
-- Limitação: a luz só pode vir do que já está na tela; fora dela entra a cor do céu.
-- A queda no buraco continua com a versão estilizada em tela, com o buraco à frente.
-- **Aros**: feixes de energia dobrados em anel, desenhados como o feixe do sinalizador: núcleo com a textura do feixe correndo ao longo do anel, dentro de uma luva translúcida, ambos na cor do feixe e com luz própria (`FieldHoops`).
+  with a = distance to the point of closest approach and s = what remains from there to the source. With eye and source far away, it becomes the thin lens D_ls/D_s. For what is in front of the hole, it falls to zero. And it stays smooth with the eye beside the hole: that was where the two previous versions showed the **seam**, because they cut the effect where the point of closest approach passed through the eye.
+- The total weak-field deflection uses the fourth-order series (Keeton & Petters 2005): 2/x + 15π/(16x²) + 16/(3x³) + 3465π/(1024x⁴).
+- `LensingMath` mirrors the calculation in Java, and the GameTests check it:
+  - agrees with the weak-field series far from the hole and grows up to the photon ring;
+  - the two forms match at the switch;
+  - the path weight becomes the thin lens far from the hole, vanishes in front of it, and does not jump when the point of closest approach passes through the eye.
+- Only the hole with the largest apparent size gets the tracing; the others keep the geometric visual (sphere, disk and ring).
+- With an Iris/Oculus shaderpack active, or with `gravitationalLensing = false` in the client configuration, the geometric visual returns.
+- Limitation: the light can only come from what is already on screen; outside it, the sky color comes in.
+- The fall into the hole keeps the stylized on-screen version, with the hole ahead.
+- **Hoops**: energy beams bent into a ring, drawn like the beacon beam: a core with the beam texture running along the ring, inside a translucent sleeve, both in the beam's color and self-lit (`FieldHoops`).
 
-### Expansão do campo: Regulador de Campo (implementado)
+### Field expansion: Field Regulator (implemented)
 
-O raio dos aros é onde os relógios andam ε mais devagar: R = rₛ / (2ε − ε²) ≈ rₛ/2ε. Hoje ε é fixo em 5%, e o campo fica em ~10 rₛ (no máximo ~31 blocos). Para crescer o campo sem crescer o buraco, a alavanca física é **medir dilatações menores**: com um relógio melhor, a máquina "segura" o espaço-tempo até mais longe. Relógios ópticos reais detectam dilatação gravitacional de 10⁻¹⁸, a de levantar o relógio 1 cm do chão.
+The hoops' radius is where clocks run ε slower: R = rₛ / (2ε − ε²) ≈ rₛ/2ε. Today ε is fixed at 5%, and the field stays at ~10 rₛ (at most ~31 blocks). To grow the field without growing the hole, the physical lever is **measuring smaller dilations**: with a better clock, the machine "holds" spacetime out to farther away. Real optical clocks detect gravitational dilation of 10⁻¹⁸, that of lifting the clock 1 cm off the ground.
 
-**Regulador de Campo** (`FieldRegulatorBlock`, `FieldClock`): um bloco embutido na parede do vaso, como os emissores (conta como parede, tag `vessel_walls`), com um relógio de referência. O campo vai até onde a dilatação iguala a precisão do relógio.
-- Encaixa-se o relógio usando-o no regulador; agachado com a mão vazia, ele sai. Quebrar o regulador devolve o relógio.
-- O relógio só funciona com o **eixo atrás girando** e a rede sem sobrecarga (2 SU por RPM). Parado, vale o relógio do próprio núcleo.
-- Cada relógio pede um **tier mínimo** de buraco, porque abaixo dele o sinal do campo àquela distância some no ruído do relógio. O núcleo usa o relógio mais fino que trava. Os óculos avisam quando há um relógio melhor encaixado que ainda não trava.
-- Raio limitado pela opção de servidor `maxFieldRadius`, com padrão de **256 blocos** (vai de 16 a 4096).
-- Relógios são itens: Cronômetro de Latão, Oscilador de Quartzo Rosa, Relógio de Césio, Relógio Óptico de Rede. Ainda sem receitas, como o resto do mod.
+**Field Regulator** (`FieldRegulatorBlock`, `FieldClock`): a block embedded in the vessel wall, like the emitters (counts as wall, tag `vessel_walls`), with a reference clock. The field extends as far as the dilation equals the clock's precision.
+- The clock is fitted by using it on the regulator; crouching with an empty hand, it comes out. Breaking the regulator returns the clock.
+- The clock only works with the **shaft behind it spinning** and the network not overloaded (2 SU per RPM). When stopped, the core's own clock applies.
+- Each clock requires a **minimum tier** of hole, because below it the field signal at that distance is lost in the clock's noise. The core uses the finest clock that locks. The goggles warn when there is a better clock fitted that does not yet lock.
+- Radius limited by the server option `maxFieldRadius`, defaulting to **256 blocks** (ranges from 16 to 4096).
+- Clocks are items: Brass Stopwatch, Rose Quartz Oscillator, Cesium Clock, Optical Lattice Clock. Still without recipes, like the rest of the mod.
 
-| Relógio | ε | Raio | Raio máximo (6 de massa) | Pede |
+| Clock | ε | Radius | Maximum radius (6 mass) | Requires |
 |---|---|---|---|---|
-| Interno (sem regulador) | 5% | 10 rₛ | 31 | — |
-| Cronômetro de latão | 1% | 50 rₛ | 150 | Tier II |
-| Oscilador de quartzo rosa | 0,25% | 200 rₛ | 600 | Tier III |
-| Relógio atômico de césio | 0,05% | 1000 rₛ | 3000 | Tier IV |
-| Relógio óptico de rede | 0,01% | 5000 rₛ | 15000 | Tier V |
+| Internal (without regulator) | 5% | 10 rₛ | 31 | — |
+| Brass stopwatch | 1% | 50 rₛ | 150 | Tier II |
+| Rose quartz oscillator | 0.25% | 200 rₛ | 600 | Tier III |
+| Cesium atomic clock | 0.05% | 1000 rₛ | 3000 | Tier IV |
+| Optical lattice clock | 0.01% | 5000 rₛ | 15000 | Tier V |
 
-O limite antigo de 39 blocos caiu com o diário temporal (fase C): a gravação custa o quanto muda, não o tamanho do campo, então os saltos alcançam o campo inteiro.
+The old 39-block limit fell with the temporal journal (phase C): recording costs how much changes, not the size of the field, so jumps reach the entire field.
 
-### Vidro conectado e leitura de fora (implementados)
+### Connected glass and reading from outside (implemented)
 
-- O **Vidro de Contenção** usa as texturas conectadas do Create (tipo `OMNIDIRECTIONAL`): vidros vizinhos viram uma janela só, com moldura apenas na borda de fora. A folha de 8×8 peças é gerada por script, no layout que o Create espera (lido da folha do vidro emoldurado dele), mas com o nosso desenho.
-- **Óculos em qualquer vidro** de um vaso selado mostram o painel do núcleo lá dentro (`IProxyHoveringInformation` do Create). Isso dá para ler o buraco de fora, mesmo nos tiers grandes.
+- **Containment Glass** uses Create's connected textures (type `OMNIDIRECTIONAL`): neighboring glass blocks become a single window, with a frame only on the outer edge. The 8×8 tile sheet is generated by script, in the layout Create expects (read from its framed glass sheet), but with our design.
+- **Goggles on any glass** of a sealed vessel show the panel of the core inside (`IProxyHoveringInformation` from Create). That lets you read the hole from outside, even in the large tiers.
 
-### Display Link (implementado)
+### Display Link (implemented)
 
-O Display Link do Create lê a máquina (`content/display`, registradas em `TBDisplaySources`):
+Create's Display Link reads the machine (`content/display`, registered in `TBDisplaySources`):
 
-- **No injetor**:
-  - **Anel Acelerador**: um resumo em linhas, com o estado do anel (fechado e quantos segmentos, ou onde quebra), o feixe e o pico que ele alcança, o nível e quanto da área está gravado.
-  - **Energia do Feixe**: uma linha, para tubos Nixie e painéis. Barra de progresso, porcentagem do pico do anel, a energia ou o pico.
-- **No núcleo, ou em qualquer vidro do vaso selado em volta dele**, como os óculos:
-  - **Núcleo Temporal**: tier e massa do buraco (ou que não há, ou que está solto), quanto a contenção segura, o raio do campo e o buraco de minhoca, ou o salto em andamento.
-  - **Buraco Negro**: uma linha. Barra ou porcentagem da contenção, a massa, o raio de Schwarzschild ou o raio do campo.
+- **On the injector**:
+  - **Accelerator Ring**: a summary in lines, with the state of the ring (closed and how many segments, or where it breaks), the beam and the peak it reaches, the level and how much of the area is recorded.
+  - **Beam Energy**: one line, for Nixie tubes and panels. Progress bar, percentage of the ring's peak, the energy or the peak.
+- **On the core, or on any glass of the sealed vessel around it**, like the goggles:
+  - **Temporal Core**: tier and mass of the hole (or that there is none, or that it is loose), how much the containment holds, the field radius and the wormhole, or the jump in progress.
+  - **Black Hole**: one line. Bar or percentage of the containment, the mass, the Schwarzschild radius or the field radius.
 
-### Desligamento pelo acelerador (implementado)
+### Shutdown via the accelerator (implemented)
 
-Um buraco negro não "desliga": dá para segurá-lo, encolhê-lo ou levá-lo embora. O desligamento é feito pelo próprio anel, reduzindo o acelerador. Mexe com RPM, SU e mais peças de multibloco:
+A black hole does not "turn off": you can hold it, shrink it, or take it away. Shutdown is done by the ring itself, reducing the accelerator. It involves RPM, SU and more multiblock parts:
 
-1. **Baixar as cavidades RF**: menos RPM, menos campo, e o feixe para de subir.
-2. **Cavidades de Recuperação** (`RecoveryCavityBlock`) vão num tubo reto, como as RF, e tiram energia de volta do feixe, como um linac de recuperação de energia (ERL) de verdade. A velocidade no painel de valor (−256 a 256 RPM) diz quanto puxam: demanda = |RPM| × 0,0011 por tick. O que recebem volta para a rede do Create como **SU**, 4 SU por RPM, na proporção do que conseguem receber.
-3. **Drenagem pelo buraco de minhoca**: quando as recuperadoras pedem mais do que as RF dão (já somada a radiação), o anel cobre a diferença com a massa do buraco. Ela atravessa para a boca que viaja no feixe (Frolov e Novikov). Uma massa vale 675 de energia de feixe. Enquanto drena, o núcleo não é alimentado.
-4. **Portas de Luz** (`LightPortBlock`) vão no lado de um dipolo, fora do anel e viradas para fora. Os ímãs de curva são onde um síncrotron solta luz, e cada porta deixa o anel soltar mais: o limite é 0,02 + 0,3 × portas de energia por tick. Uma massa estelar sai em ~28 s por quatro portas; sem nenhuma, em ~28 min. A luz sai de cada porta como um feixe branco de 48 blocos, mais grosso quanto mais perto do limite.
-5. **Fim**: quando a massa acaba, o buraco termina num clarão Hawking.
+1. **Turn down the RF cavities**: less RPM, less field, and the beam stops rising.
+2. **Recovery Cavities** (`RecoveryCavityBlock`) go on a straight tube, like the RF ones, and take energy back from the beam, like a real energy recovery linac (ERL). The speed on the value panel (−256 to 256 RPM) says how much they pull: demand = |RPM| × 0.0011 per tick. What they receive goes back to the Create network as **SU**, 4 SU per RPM, in proportion to what they manage to receive.
+3. **Drainage through the wormhole**: when the recovery cavities ask for more than the RF ones provide (already including radiation), the ring covers the difference with the hole's mass. It crosses to the mouth traveling in the beam (Frolov and Novikov). One mass is worth 675 beam energy. While draining, the core is not fed.
+4. **Light Ports** (`LightPortBlock`) go on the side of a dipole, outside the ring and facing outward. The bend magnets are where a synchrotron releases light, and each port lets the ring release more: the limit is 0.02 + 0.3 × ports energy per tick. A stellar mass leaves in ~28 s through four ports; with none, in ~28 min. The light comes out of each port as a white beam 48 blocks long, thicker the closer it is to the limit.
+5. **End**: when the mass runs out, the hole ends in a Hawking flash.
 
-Balanço do feixe por tick: E += ganho + suprido − perda − recuperado, onde suprido = mín(falta, limite das portas, massa × 675) e falta = demanda + perda − ganho.
+Beam balance per tick: E += gain + supplied − loss − recovered, where supplied = min(shortfall, port limit, mass × 675) and shortfall = demand + loss − gain.
 
-- Se as RF dão mais do que se pede, o feixe sobe, as recuperadoras recuperam e o buraco não é tocado.
-- Se as recuperadoras pedem mais do que as portas deixam sair, o feixe cai até apagar. Aí o canal fecha, a drenagem para e o buraco continua preso: parar no meio é seguro.
-- O ritmo fica com o jogador: velocidade das recuperadoras e número de portas.
+- If the RF ones provide more than is requested, the beam rises, the recovery cavities recover and the hole is not touched.
+- If the recovery cavities ask for more than the ports let out, the beam falls until it goes out. Then the channel closes, the drainage stops and the hole remains trapped: stopping midway is safe.
+- The pace is up to the player: recovery cavity speed and number of ports.
 
-As cavidades (RF e de recuperação) agora ficam **de pé** (eixo vertical, ligado por cima ou por baixo) ou **deitadas** (eixo horizontal, atravessado no feixe). Colocadas pelo lado ficam deitadas, e a chave inglesa alterna.
+The cavities (RF and recovery) now stand **upright** (vertical axis, connected from above or below) or **lying down** (horizontal axis, crossing the beam). Placed from the side they lie down, and the wrench toggles them.
 
-Óculos: no injetor, recuperadoras, portas e drenagem máxima em massa/min; na recuperadora, quanto do pedido ela recebe; no núcleo, a taxa de drenagem e o tempo até esvaziar.
+Goggles: on the injector, recovery cavities, ports and maximum drainage in mass/min; on the recovery cavity, how much of the request it receives; on the core, the drainage rate and the time until it empties.
 
-Mais uma camada de segurança: um **volante** nos emissores, que segura o buraco por alguns segundos se a rotação cair, dando tempo de reagir. Hoje só existe a margem de 110% sobre a capacidade.
+One more safety layer: a **flywheel** on the emitters, which holds the hole for a few seconds if the rotation drops, giving time to react. Today only the 110% margin over capacity exists.
 
-**Gravímetro** (proposta): um instrumento para pôr em qualquer lugar fora do vaso. Ele mede a aceleração gravitacional e a distância até o buraco e calcula a massa por M = a·r²/G, como os gravímetros supercondutores de verdade. Daí tira rₛ, tier e campo, e serve de fonte para o Display Link do Create e para comparadores.
+**Gravimeter** (proposal): an instrument to place anywhere outside the vessel. It measures gravitational acceleration and the distance to the hole and calculates the mass by M = a·r²/G, like real superconducting gravimeters. From that it derives rₛ, tier and field, and serves as a source for Create's Display Link and for comparators.
 
-Próxima etapa: as eras (ver a etapa 4).
+Next stage: the eras (see stage 4).
 
-### Visual próprio do acelerador (implementado)
+### The accelerator's own visuals (implemented)
 
-As peças do anel, o injetor, o descarregador, o núcleo, os emissores e o regulador têm pixel art e modelos próprios, desenhados para parecer do Create sem reaproveitar as texturas dele. A primeira versão (aço inox, ímãs vermelho e azul, brilho neon) ficou com cara de Mekanism. A atual segue o vocabulário do Create:
+The ring parts, the injector, the unloader, the core, the emitters and the regulator have their own pixel art and models, drawn to look like Create without reusing its textures. The first version (stainless steel, red and blue magnets, neon glow) looked like Mekanism. The current one follows Create's vocabulary:
 
-- **Materiais**: as paletas do Create (andesito cinza-esverdeado, latão que escurece para o vermelho, cobre salmão, madeira escura, vidro azul-claro) e rebites no lugar de ruído.
-- **Carcaças**: moldura chanfrada em volta de um painel recuado de tábuas, com vigas nas doze arestas.
-- **Tubo de feixe**: como os canos do Create, os trechos se emendam lisos, com uma janela de vidro por bloco que mostra o interior escuro (elemento invertido, o mesmo truque do cano de vidro do Create). Os aros de latão ficam nas pontas das peças que o tubo atravessa.
-- **Peças**:
-  - dipolo: eletroímã em moldura de andesito, com o enrolamento de cobre aparecendo entre as vigas;
-  - quadrupolo: moldura de latão com uma bobina de cobre em cada um dos quatro lados;
-  - cavidade RF: caixa octogonal de cobre com faixas de latão;
-  - cavidade de recuperação: de latão com faixas de cobre e uma costura de cristal acesa;
-  - porta de luz: escotilha de latão com lente;
-  - injetor e regulador: carcaça de latão;
-  - emissor: carcaça de andesito com cano de cobre;
-  - núcleo: gaiola de latão com cantos de cristal.
-- **Brilho**: só os cristais de energia temporal (violeta, lapidados como o quartzo rosa do Create) e as lentes, por `neoforge_data` com luz 15.
-- **Orientação**: peças em forma de tubo são modeladas na vertical, para a textura correr igual nos quatro lados, e os blockstates as deitam (x=90, depois y).
+- **Materials**: Create's palettes (grayish-green andesite, brass that darkens toward red, salmon copper, dark wood, light-blue glass) and rivets in place of noise.
+- **Casings**: a chamfered frame around a recessed plank panel, with beams on the twelve edges.
+- **Beam tube**: like Create's pipes, the sections join seamlessly, with one glass window per block that shows the dark interior (an inverted element, the same trick as Create's glass pipe). The brass hoops sit at the ends of the pieces the tube passes through.
+- **Pieces**:
+  - dipole: an electromagnet in an andesite frame, with the copper winding showing between the beams;
+  - quadrupole: a brass frame with a copper coil on each of the four sides;
+  - RF cavity: an octagonal copper box with brass bands;
+  - recovery cavity: brass with copper bands and a lit crystal seam;
+  - light port: a brass hatch with a lens;
+  - injector and regulator: a brass casing;
+  - emitter: an andesite casing with a copper barrel;
+  - core: a brass cage with crystal corners.
+- **Glow**: only the temporal energy crystals (violet, cut like Create's rose quartz) and the lenses, via `neoforge_data` with light 15.
+- **Orientation**: tube-shaped pieces are modeled vertically, so the texture runs the same on all four sides, and the blockstates lay them down (x=90, then y).
 
-Ferramentas:
+Tools:
 
-- `tools/models/blocks.py` gera as texturas de `textures/block/accel/`, os modelos, os blockstates e os modelos de item.
-- `tools/models/preview.py` desenha os blocos em isométrico a partir dos próprios blockstates, com z-buffer, para ver sem abrir o jogo. Com a pasta de assets do Create como segundo argumento, põe máquinas dele ao lado para comparar.
-- `tools/models/check.py` confere blockstates e modelos com as regras do carregador do jogo (limites dos elementos, faces, texturas resolvidas, uma variante para cada combinação de estado).
+- `tools/models/blocks.py` generates the textures in `textures/block/accel/`, the models, the blockstates, and the item models.
+- `tools/models/preview.py` draws the blocks isometrically from the blockstates themselves, with a z-buffer, so you can see them without opening the game. With Create's assets folder as the second argument, it puts some of its machines alongside for comparison.
+- `tools/models/check.py` checks blockstates and models against the game loader's rules (element bounds, faces, resolved textures, one variant for each state combination).
 
-### Feixe (implementado)
+### Beam (implemented)
 
-Constantes em `Beam.java`. Números provisórios, a balancear.
+Constants in `Beam.java`. Provisional numbers, to be balanced.
 
-- **Redstone no injetor** injeta e acelera o feixe. Sem sinal, o feixe é descartado com segurança (perde 5% por tick além da radiação).
-- **Ganho por tick** = campo útil × 0,0011. **Perda por tick** (radiação síncrotron) = 4,135·10⁻⁶ × energia² / diâmetro.
-- O feixe se estabiliza onde ganho = perda: **energia máxima = √(266 × campo útil × diâmetro)**.
-- **Campo útil** = campo total limitado a 64 por peça (uma cavidade RF a 256 RPM para cada 4 peças). Mais cavidades que isso não ajudam.
-- Como o campo útil cresce com o número de segmentos, a energia máxima cresce mais ou menos linearmente com o tamanho do anel.
+- **Redstone on the injector** injects and accelerates the beam. With no signal, the beam is safely dumped (it loses 5% per tick on top of the radiation).
+- **Gain per tick** = useful field × 0.0011. **Loss per tick** (synchrotron radiation) = 4.135·10⁻⁶ × energy² / diameter.
+- The beam stabilizes where gain = loss: **maximum energy = √(266 × useful field × diameter)**.
+- **Useful field** = total field capped at 64 per piece (one RF cavity at 256 RPM for every 4 pieces). More cavities than that do not help.
+- Since the useful field grows with the number of segments, the maximum energy grows more or less linearly with the size of the ring.
 
-Faixas:
+Bands:
 
-1. **Sem efeito** (< 1500).
-2. **Nível 1, rebobinar** (1500 a 4500): volta a área dentro do anel ao estado de alguns minutos atrás. Ver "Rebobinar" abaixo.
-3. **Zona instável** (4500 a 7000): enquanto injetado, o feixe precisa ganhar pelo menos 0,5 por tick. Se ficar 5 segundos abaixo disso (anel fraco demais ou cavidades sobrecarregadas), o feixe **escapa** do anel: explosão sonora e faíscas, sem dano a blocos. As fraturas temporais vão nascer daí. Cortar a redstone a tempo salva o feixe.
-4. **Nível 2, Dia Zero** (≥ 7000): viagem para o mundo intocado. *Ainda não implementado.*
+1. **No effect** (< 1500).
+2. **Level 1, rewind** (1500 to 4500): returns the area inside the ring to its state from a few minutes ago. See "Rewind" below.
+3. **Unstable zone** (4500 to 7000): while injected, the beam must gain at least 0.5 per tick. If it stays below that for 5 seconds (ring too weak or cavities overloaded), the beam **escapes** the ring: a loud explosion and sparks, with no block damage. Temporal fractures will be born from this. Cutting the redstone in time saves the beam.
+4. **Level 2, Day Zero** (≥ 7000): travel to the untouched world. *Not yet implemented.*
 
-Perder o anel (quebrar um segmento, tirar o injetor) com o feixe acima de 4500 também faz o feixe escapar. Abaixo disso, ele só se apaga.
+Losing the ring (breaking a segment, removing the injector) with the beam above 4500 also makes the beam escape. Below that, it just fades out.
 
-Tamanhos aproximados de anéis quadrados (4 × diâmetro − 4 peças), com cavidades RF a 256 RPM cobrindo tudo (rebalanceado para o Dia Zero sair com ~30 de diâmetro):
+Approximate sizes of square rings (4 × diameter − 4 pieces), with RF cavities at 256 RPM covering everything (rebalanced so Day Zero comes out at ~30 diameter):
 
-| Diâmetro | Energia máxima | Resultado |
+| Diameter | Maximum energy | Result |
 |---|---|---|
-| 17 (64 peças, 12 cavidades a 64 RPM) | ~1860 | Nível 1 |
-| 17 no máximo | ~4300 | Nível 1 alto |
-| 24 | ~6100 | Trava na zona instável e escapa |
-| 28 | ~7200 | Ainda trava (não acelera o bastante no topo da zona) |
-| 30 | ~7700 | Atravessa até o Dia Zero (29 cavidades, ~59k SU) |
-| 40 | ~10300 | Dia Zero com folga (39 cavidades, ~80k SU) |
+| 17 (64 pieces, 12 cavities at 64 RPM) | ~1860 | Level 1 |
+| 17 at maximum | ~4300 | High Level 1 |
+| 24 | ~6100 | Stalls in the unstable zone and escapes |
+| 28 | ~7200 | Still stalls (does not accelerate enough at the top of the zone) |
+| 30 | ~7700 | Crosses through to Day Zero (29 cavities, ~59k SU) |
+| 40 | ~10300 | Day Zero with room to spare (39 cavities, ~80k SU) |
 
-Os óculos dizem o que falta para o próximo nível: quanto campo útil é preciso (e quanto o anel tem), ou que o anel é pequeno demais mesmo no máximo.
+The goggles say what is missing for the next level: how much useful field is needed (and how much the ring has), or that the ring is too small even at maximum.
 
-Os óculos no injetor mostram energia atual e máxima, a faixa, a estabilidade na zona instável e avisam quando o anel não consegue atravessá-la. No cliente, o feixe aparece como partículas correndo sobre o anel: brancas, faíscas na zona instável e roxas no Dia Zero.
+The goggles on the injector show current and maximum energy, the band, stability in the unstable zone, and warn when the ring cannot cross it. On the client, the beam appears as particles running over the ring: white, sparks in the unstable zone, and purple at Day Zero.
 
-### Rebobinar (implementado)
+### Rewind (implemented)
 
-Código em `content/rewind`.
+Code in `content/rewind`.
 
-- **Área**: todas as colunas dentro do anel (sem as colunas do próprio anel), de meio diâmetro abaixo a meio diâmetro acima dele (entre 4 e 16 blocos para cada lado). Sem limite de tamanho.
-- **Gravação**: enquanto o anel está fechado, a área fica registrada no diário temporal (fase C), que guarda os últimos 5 minutos (configurável em `historyMinutes`).
-- **Descarregador Temporal**: bloco novo, encostado no injetor. Um pulso de redstone gasta o feixe inteiro e toca a área de trás para frente, até onde o alcance e o histórico deixam. Ele não conduz redstone, então a alavanca dele não liga a injeção.
-- **Alcance**: 30 segundos no início do Nível 1, crescendo até 5 minutos no começo da zona instável (e 5 minutos daí para cima).
-- **Imunes**: a própria máquina (tag `timebreaker:rewind_immune`, que modpacks podem estender), as máquinas giratórias do Create (não dá para reconstruir as redes cinéticas a partir de dados antigos) e blocos inquebráveis.
-- **O futuro apagado**: depois de rebobinar, o que o diário anotou dentro da área entre o alvo e o momento do rebobinar é apagado.
-- **Falhas**: sem energia suficiente, sem histórico (menos de 1 s gravado) ou um rebobinar já em andamento. O descarregador faz um clique de falha e os óculos mostram o motivo.
+- **Area**: all columns inside the ring (without the ring's own columns), from half a diameter below to half a diameter above it (between 4 and 16 blocks to each side). No size limit.
+- **Recording**: while the ring is closed, the area is recorded in the temporal journal (phase C), which keeps the last 5 minutes (configurable in `historyMinutes`).
+- **Temporal Discharger**: a new block, placed against the injector. A redstone pulse spends the entire beam and plays the area backward, as far as the range and the history allow. It does not conduct redstone, so its lever does not turn on injection.
+- **Range**: 30 seconds at the start of Level 1, growing to 5 minutes at the beginning of the unstable zone (and 5 minutes from there up).
+- **Immune**: the machine itself (tag `timebreaker:rewind_immune`, which modpacks can extend), Create's rotating machines (kinetic networks cannot be rebuilt from old data), and unbreakable blocks.
+- **The erased future**: after rewinding, what the journal recorded inside the area between the target and the moment of the rewind is erased.
+- **Failures**: not enough energy, no history (less than 1 s recorded), or a rewind already in progress. The discharger makes a failure click and the goggles show the reason.
 
-As limitações da primeira versão (histórico só na memória, entidades que não voltavam, baús que derrubavam o conteúdo e a duplicação pelo inventário) foram resolvidas pelo diário temporal: quem está dentro volta com o inventário de antes.
+The first version's limitations (history only in memory, entities that did not come back, chests that dropped their contents, and duplication through the inventory) were resolved by the temporal journal: whoever is inside comes back with their previous inventory.
 
-### Fase C: diário temporal, timelapse e os dois modos de voltar (implementada)
+### Phase C: temporal journal, timelapse, and the two ways back (implemented)
 
-Inspirado no Flash: correr para trás no tempo e ver tudo voltar. Muda a base da gravação e acrescenta um segundo modo.
+Inspired by the Flash: running backward in time and watching everything go back. It changes the recording foundation and adds a second mode.
 
-**Diário em vez de fotos.** A gravação deixa de tirar uma foto da área a cada 30 s e passa a anotar o que muda, num diário por dimensão (`TimeJournal`), salvo em disco com o mundo:
-- **Blocos**: cada mudança (posição, estado antigo, dados do block entity antigo, tick), capturada por mixin em `LevelChunk.setBlockState`. Pega tudo: jogador, água, pistão, explosão. O custo depende de quanto muda, não do tamanho da área, então o limite de 39 blocos cai.
-- **Baús e outros block entities**: quando mudam por dentro (mixin em `setChanged`), o conteúdo anterior é anotado a cada 5 s.
-- **Entidades**: trilha de posição a cada 2 ticks; quem nasce e quem morre ou some (com os dados, para voltar vivo); o estado de cada uma a cada 5 s.
-- **Jogadores**: trilha, inventário, vida, fome e experiência.
-- As áreas gravadas ficam registradas no diário, então a gravação continua mesmo com o chunk da máquina descarregado. Uma área só volta até o momento em que começou a ser gravada sem interrupção.
+**Journal instead of photos.** Recording no longer takes a photo of the area every 30 s and instead notes down what changes, in a per-dimension journal (`TimeJournal`), saved to disk with the world:
+- **Blocks**: each change (position, old state, old block entity data, tick), captured by a mixin in `LevelChunk.setBlockState`. It catches everything: player, water, piston, explosion. The cost depends on how much changes, not on the size of the area, so the 39-block limit is gone.
+- **Chests and other block entities**: when they change inside (mixin in `setChanged`), the previous content is noted down every 5 s.
+- **Entities**: position trail every 2 ticks; who spawns and who dies or disappears (with the data, to come back alive); the state of each one every 5 s.
+- **Players**: trail, inventory, health, hunger, and experience.
+- The recorded areas stay registered in the journal, so recording continues even with the machine's chunk unloaded. An area only goes back to the moment when it began to be recorded without interruption.
 
-**Timelapse.** Voltar toca o diário de trás para frente, acelerado (10 vezes, configurável em `rewindSpeed`, de 2 a 30 s): os blocos se desmontam na ordem inversa, os mobs andam de ré, quem morreu levanta, quem nasceu some. Os mobs ficam sem IA enquanto voltam. As posições são interpoladas entre amostras seguidas, para o movimento não andar aos saltos (a 20 vezes, a primeira versão pulava).
+**Timelapse.** Going back plays the journal backwards, sped up (10 times, configurable in `rewindSpeed`, from 2 to 30 s): blocks come apart in reverse order, mobs walk backwards, whoever died gets up, whoever spawned disappears. Mobs have no AI while they go back. Positions are interpolated between consecutive samples, so the movement doesn't move in jumps (at 20 times, the first version jumped).
 
-**Modo 1: rebobinar a área** (Nível 1 e salto da etapa 3). Tudo dentro da área volta, inclusive mobs, itens no chão e os jogadores lá dentro, com o inventário. Isso acaba com a duplicação de antes.
+**Mode 1: rewind the area** (Level 1 and the stage 3 jump). Everything inside the area goes back, including mobs, items on the ground, and the players inside it, with their inventory. This ends the duplication from before.
 
-**Modo 2: voltar no tempo** (o do Flash). O contrário: o mundo em volta do núcleo volta, e o campo temporal fica como uma bolha no presente. Quem está dentro chega ao passado com tudo e lembrando.
-- **Como**: a chave inglesa vira o Descarregador Temporal para "voltar no tempo" (cristal azul). Precisa de um buraco negro preso num núcleo dentro do anel; sem ele, a descarga falha. O salto tem as mesmas fases da etapa 3 (partida e timelapse).
-- **O mundo**: um núcleo com buraco negro grava todos os chunks num raio em volta dele (`travelRadiusChunks`, padrão 8, e sempre pelo menos o campo inteiro), do fundo ao topo do mundo. É essa região, menos a bolha, que volta.
-- **O inventário do viajante nunca muda.**
-- **Paradoxo**: o que o próprio viajante fez dentro da janela continua feito. Os blocos que ele minerou ou colocou, os mobs que ele matou, os itens que pegou ou jogou e os baús que abriu não voltam; onde ele mexeu num bloco, o que veio antes da mudança dele também fica. O resto do mundo volta. Assim ninguém duplica nada nem perde o que carrega.
-  - O diário sabe quem fez cada mudança: a de um bloco, pelo jogador que agiu naquele tick a até 8 blocos (clique, quebra, uso de item); a de uma entidade, por quem pegou, jogou ou matou; a de um baú, por quem o abriu.
-- **Custo**: 1 massa estelar a cada 10 mil mudanças desfeitas, tirada do buraco no começo do timelapse. Uma viagem pode gastar no máximo 90% do buraco; se pedir mais, a descarga falha.
-- Outros jogadores na região voltam junto (`rewindOtherPlayers` desliga).
-- **Ecos**: cada viajante deixa um eco, uma entidade com a pele dele, translúcida como um jogador invisível visto de perto, que refaz o caminho daqueles minutos em tempo real e some no fim. Não colide, não leva dano e não é salvo.
+**Mode 2: go back in time** (the Flash one). The opposite: the world around the core goes back, and the temporal field stays as a bubble in the present. Whoever is inside arrives in the past with everything and remembering.
+- **How**: the wrench turns the Temporal Discharger to "go back in time" (blue crystal). It needs a black hole trapped in a core inside the ring; without it, the discharge fails. The jump has the same phases as stage 3 (departure and timelapse).
+- **The world**: a core with a black hole records all chunks in a radius around it (`travelRadiusChunks`, default 8, and always at least the entire field), from the bottom to the top of the world. It is this region, minus the bubble, that goes back.
+- **The traveler's inventory never changes.**
+- **Paradox**: what the traveler themselves did within the window stays done. The blocks they mined or placed, the mobs they killed, the items they picked up or dropped, and the chests they opened do not go back; where they touched a block, what came before their change also stays. The rest of the world goes back. That way no one duplicates anything or loses what they carry.
+  - The journal knows who made each change: a block's, by the player who acted in that tick within up to 8 blocks (click, break, item use); an entity's, by who picked it up, dropped it, or killed it; a chest's, by who opened it.
+- **Cost**: 1 stellar mass for every 10 thousand changes undone, taken from the hole at the start of the timelapse. A trip can spend at most 90% of the hole; if it asks for more, the discharge fails.
+- Other players in the region go back along with it (`rewindOtherPlayers` turns this off).
+- **Echoes**: each traveler leaves an echo, an entity with their skin, translucent like an invisible player seen up close, which retraces the path of those minutes in real time and disappears at the end. It does not collide, does not take damage, and is not saved.
 
-Imunes, como antes: a própria máquina (`rewind_immune`), as peças giratórias do Create e as contraptions.
+Immune, as before: the machine itself (`rewind_immune`), Create's rotating parts, and contraptions.
 
-## Dia Zero (implementado)
+## Day Zero (implemented)
 
-Código em `content/travel`; dimensão em `data/timebreaker/dimension/day_zero.json`.
+Code in `content/travel`; dimension in `data/timebreaker/dimension/day_zero.json`.
 
-- **Dimensão** `timebreaker:day_zero`: mesmo gerador, biomas e seed do Overworld, então o terreno, as vilas e os minérios são os originais. O tempo fica parado no amanhecer do primeiro dia (`fixed_time: 0`), o que também deixa a superfície sem monstros.
-- **Núcleo Temporal**: bloco colocado dentro de um anel (até 16 blocos acima ou abaixo dele). Usado com a mão vazia, com carga total e o feixe no Dia Zero, leva o jogador para o mesmo X/Z no Dia Zero, em cima do terreno.
-- **Cordão**: a viagem dura de 30 segundos (feixe em 7000) a 5 minutos (feixe em 9000 ou mais). A barra de ação mostra a contagem. O jogador volta para cima da câmara quando:
-  - o tempo acaba;
-  - o feixe cai abaixo do Dia Zero (corte da redstone, cavidades sobrecarregadas);
-  - ele segura Shift por 3 segundos.
-- **Preso no passado**: se a máquina falhar (o feixe escapa do anel ou o injetor é removido), o cordão arrebenta e o jogador fica no Dia Zero. Uma câmara construída no Dia Zero, com um anel próprio no Dia Zero, leva de volta ao Overworld, sem cordão. Morrer também traz de volta, pelo respawn normal.
-- Com o chunk do injetor descarregado (ninguém perto da máquina), nada pode acontecer com ela, então só o relógio conta.
-- O cordão fica salvo nos dados do jogador e sobrevive a sair e voltar do jogo.
+- **Dimension** `timebreaker:day_zero`: same generator, biomes, and seed as the Overworld, so the terrain, villages, and ores are the originals. Time stands still at dawn on the first day (`fixed_time: 0`), which also leaves the surface without monsters.
+- **Temporal Core**: block placed inside a ring (up to 16 blocks above or below it). Used with an empty hand, with full charge and the beam at Day Zero, it takes the player to the same X/Z in Day Zero, on top of the terrain.
+- **Tether**: the trip lasts from 30 seconds (beam at 7000) to 5 minutes (beam at 9000 or more). The action bar shows the countdown. The player returns above the chamber when:
+  - time runs out;
+  - the beam drops below Day Zero (redstone cut, overloaded cavities);
+  - they hold Shift for 3 seconds.
+- **Stuck in the past**: if the machine fails (the beam escapes the ring or the injector is removed), the tether snaps and the player stays in Day Zero. A chamber built in Day Zero, with its own ring in Day Zero, takes them back to the Overworld, without a tether. Dying also brings them back, through normal respawn.
+- With the injector's chunk unloaded (no one near the machine), nothing can happen to it, so only the clock counts.
+- The tether is saved in the player's data and survives leaving and rejoining the game.
 
-Limitações conhecidas (v1):
+Known limitations (v1):
 
-- Só o jogador que usou a câmara viaja; mobs e itens ficam.
-- A chegada é no topo do terreno, que pode ser água ou árvore.
-- O servidor de GameTest não carrega dimensões de datapack, então a viagem em si não tem teste automático. As regras do cordão são testadas direto (`TemporalTravel.decide`).
+- Only the player who used the chamber travels; mobs and items stay.
+- Arrival is on top of the terrain, which can be water or a tree.
+- The GameTest server does not load datapack dimensions, so the trip itself has no automated test. The tether rules are tested directly (`TemporalTravel.decide`).
 
-### Duas formas de viajar (planejado)
+### Two ways to travel (planned)
 
-O cordão de até 5 minutos é provisório: não faz sentido o jogador ir e voltar só porque o tempo acabou. A viagem passa a ter duas formas:
+The tether of up to 5 minutes is provisional: it makes no sense for the player to go and come back just because time ran out. Travel will have two forms:
 
-1. **Viagem de área** (implementada, etapa 4): os três aros do buraco negro delimitam uma esfera, e tudo dentro dela vai junto para o Dia Zero.
-2. **Viagem pessoal com Armadura Sintonizada**: o jogador constrói uma armadura sintonizada com a máquina do tempo. Com ela, ele pode ir ao Dia Zero e voltar. Quem vai sem ela fica preso lá, e só sai construindo uma máquina no Dia Zero ou morrendo.
+1. **Area travel** (implemented, stage 4): the black hole's three hoops delimit a sphere, and everything inside it goes along to Day Zero.
+2. **Personal travel with Tuned Armor**: the player builds armor tuned to the time machine. With it, they can go to Day Zero and come back. Whoever goes without it stays stuck there, and only gets out by building a machine in Day Zero or dying.
 
-### Etapa 4: viagem de área com a dobra (implementada)
+### Stage 4: area travel with the fold (implemented)
 
-Código em `content/travel` (`FoldTransfer`, `FoldEntity`, `FoldCheck`).
+Code in `content/travel` (`FoldTransfer`, `FoldEntity`, `FoldCheck`).
 
-- **Como**: a chave inglesa leva o Descarregador Temporal ao terceiro modo, cristal dourado (a primeira aurora). Uma descarga dobra o campo inteiro do núcleo para o mesmo lugar no outro mundo: do presente para o Dia Zero, ou do Dia Zero de volta para casa.
-- **Precisa de**: o feixe no Dia Zero, um buraco estelar (a dobra gasta 1 massa, como a viagem pessoal) e **os aros envolvendo a máquina inteira**: cada peça do anel, o injetor, o descarregador, o núcleo, os emissores e os cantos do vaso. Se alguma fica fora, a descarga falha e os óculos do injetor mostram onde. O campo da dobra vai até `maxFoldRadius` (padrão 64 blocos).
-- **A dobra**, como o salto para o hiperespaço:
-  1. **Partida** (10 s): o horizonte cresce sobre a esfera até cobri-la, como na etapa 3. O outro mundo já começa a carregar (e, num passado intocado, a gerar) em volta.
-  2. **Travessia**, escondida atrás do horizonte: a esfera é lida de uma vez e assentada no outro mundo em lotes de 40 mil blocos por tick, com os dados dos block entities. As máquinas giratórias do Create chegam sem a rede antiga e se ligam à que encontram. O que já havia no lugar de chegada é tomado pela esfera. Depois, tudo o que se move vai junto, no mesmo lugar, jogadores inclusive. Por último, a esfera é esvaziada onde estava.
-  3. **Colapso**: o horizonte cai sobre si mesmo até virar um ponto, a esfera descendo pela garganta do buraco de minhoca. Clarão, estrondo e onda de choque. **Fica uma cratera esférica.**
-  4. **Chegada**: no outro mundo, um ponto de luz no lugar do núcleo se abre até o tamanho da esfera e some, revelando a área. Quem atravessou vê a luz por dentro e a tela clareia.
-- A máquina vai junto, então a volta é ligá-la de novo lá: feixe no Dia Zero e outra massa estelar. Os dois lados do buraco de minhoca ficaram em mundos diferentes, então ele recomeça do zero na chegada. Sem cordão: quem foi com a área volta com ela.
-- O servidor de GameTest não carrega o Dia Zero, então a transferência é testada dentro de um mundo só, deslocada para cima.
-- **Eras** (depois): a máquina de Morris–Thorne–Yurtsever só alcança tempos depois de existir. Ela grava cópias dos chunks em volta (por exemplo, uma por dia de jogo) numa dimensão do passado, e a viagem escolhe a era. O Dia Zero continua sendo a era 0, o mundo pela seed.
+- **How**: the wrench takes the Temporal Discharger to the third mode, golden crystal (the first aurora). A discharge folds the core's entire field to the same place in the other world: from the present to Day Zero, or from Day Zero back home.
+- **Requires**: the beam in Day Zero, a stellar hole (the fold consumes 1 mass, like personal travel) and **the hoops enclosing the entire machine**: each piece of the ring, the injector, the discharger, the core, the emitters and the corners of the vessel. If any is left outside, the discharge fails and the injector goggles show where. The fold field reaches up to `maxFoldRadius` (default 64 blocks).
+- **The fold**, like the jump to hyperspace:
+  1. **Departure** (10 s): the horizon grows over the sphere until it covers it, as in stage 3. The other world already begins to load (and, in an untouched past, to generate) around it.
+  2. **Crossing**, hidden behind the horizon: the sphere is read all at once and settled into the other world in batches of 40 thousand blocks per tick, with block entity data. Create's rotating machines arrive without the old network and connect to the one they find. Whatever was already at the arrival location is taken over by the sphere. Afterwards, everything that moves goes along, in the same place, players included. Finally, the sphere is emptied where it was.
+  3. **Collapse**: the horizon falls in on itself until it becomes a point, the sphere descending down the throat of the wormhole. Flash, boom and shockwave. **A spherical crater remains.**
+  4. **Arrival**: in the other world, a point of light at the core's location opens up to the size of the sphere and disappears, revealing the area. Those who crossed see the light from inside and the screen brightens.
+- The machine goes along, so the way back is to turn it on again there: beam in Day Zero and another stellar mass. The two sides of the wormhole ended up in different worlds, so it starts over from scratch on arrival. No tether: whoever went with the area returns with it.
+- The GameTest server does not load Day Zero, so the transfer is tested within a single world, displaced upward.
+- **Eras** (later): the Morris–Thorne–Yurtsever machine only reaches times after it exists. It records copies of the surrounding chunks (for example, one per game day) in a past dimension, and travel chooses the era. Day Zero remains era 0, the world from the seed.
 
-### Paradoxos
+### Paradoxes
 
-- **Envelhecimento**: o que é deixado no passado aparece no presente envelhecido (muda vira árvore, cobre oxida, baú enterrado muda de conteúdo).
-- **Causalidade**: minerar no passado um bloco que ainda existe no presente faz ele sumir do presente também. Só dá lucro voltar a áreas já mineradas.
+- **Aging**: what is left in the past appears in the present aged (sapling becomes tree, copper oxidizes, buried chest changes contents).
+- **Causality**: mining in the past a block that still exists in the present makes it disappear from the present as well. It only pays off to return to already-mined areas.
 
-## Fraturas temporais
+## Temporal fractures
 
-O risco do mod (equivalente à poluição ou ao reator derretendo). Sobrecarga durante uma viagem abre uma fratura: mobs congelados, água parada, blocos piscando entre estados, máquinas repetindo os últimos segundos. Contida com estabilizadores.
+The mod's risk (equivalent to pollution or the reactor melting down). Overload during a trip opens a fracture: frozen mobs, still water, blocks flickering between states, machines repeating the last seconds. Contained with stabilizers.
 
-## Motor temporal de navio (Create Aeronautics)
+## Ship temporal engine (Create Aeronautics)
 
-Endgame. A máquina vai junto com o jogador, então não existe contador nem risco de ficar preso.
+Endgame. The machine goes along with the player, so there is no counter nor risk of getting stuck.
 
-- O motor cria uma **bolha** em volta de si. Dentro dela nada muda.
-- Blocos fora da bolha **regridem**: o mod lê as receitas ao contrário (vidro → areia, tábuas → toras, ferro → ferro bruto). Funciona sozinho com blocos de qualquer mod.
-- Nem tudo é perda: cobre oxidado volta a ser cobre novo.
-- Salto fundo: blocos fora da bolha colocados depois da data de destino somem.
-- Custo da bolha cresce com o volume (raio³), então não dá para só usar o máximo.
-- **Motor de dobra** (tier posterior): a mesma bolha, mas comprimindo espaço em vez de tempo.
+- The engine creates a **bubble** around itself. Inside it nothing changes.
+- Blocks outside the bubble **regress**: the mod reads recipes in reverse (glass → sand, planks → logs, iron → raw iron). It works on its own with blocks from any mod.
+- Not everything is loss: oxidized copper becomes new copper again.
+- Deep jump: blocks outside the bubble placed after the destination date disappear.
+- Bubble cost grows with volume (radius³), so you cannot just use the maximum.
+- **Warp engine** (later tier): the same bubble, but compressing space instead of time.
 
-## Progressão
+## Progression
 
-1. Instrumentos e material denso.
-2. Máquinas de tempo locais: campo de congelamento (defesa), acelerador temporal, rebobinador.
-3. Anel acelerador e viagem ao Dia Zero.
-4. Motor temporal de navio.
+1. Instruments and dense material.
+2. Local time machines: freezing field (defense), temporal accelerator, rewinder.
+3. Accelerator ring and travel to Day Zero.
+4. Ship temporal engine.
 
-## Stack técnica
+## Technical stack
 
-- Minecraft 1.21.1, NeoForge 21.1.x, Create 6.0.11 (com Registrate, Ponder e Flywheel).
-- Create Aeronautics e Sable rodam em NeoForge 1.21.1. Não há documentação oficial de API do Sable para addons; se faltar, inspecionar o jar.
-- Gradle 9.8.2 (roda no Java 26 do ambiente de desenvolvimento). O mod compila com Java 21, baixado automaticamente pelo toolchain do Gradle.
+- Minecraft 1.21.1, NeoForge 21.1.x, Create 6.0.11 (with Registrate, Ponder and Flywheel).
+- Create Aeronautics and Sable run on NeoForge 1.21.1. There is no official Sable API documentation for addons; if needed, inspect the jar.
+- Gradle 9.8.2 (runs on the development environment's Java 26). The mod compiles with Java 21, automatically downloaded by the Gradle toolchain.
 
-## Roteiro
+## Roadmap
 
-- [x] Projeto base com Create como dependência
-- [x] Dínamo cronal: bloco que consome rotação e gera campo (substituído pela cavidade RF na Fase A)
-- [x] Eletroímã e detecção do anel pelo injetor (com GameTests)
-- [x] Feixe: energia, aceleração e zona instável (com GameTests)
-- [x] Nível 1: rebobinar a área (com GameTests)
-- [x] Dimensão Dia Zero
-- [x] Câmara, viagem e cordão (regras com GameTests)
-- [x] Fase A: túnel acelerador com tubo, dipolos, quadrupolos, cavidades RF, feixe renderizado e Ponder (com GameTests)
-- [x] Fase A.2: tubos como canos de fluido, anéis redondos, dipolo como encapsulamento (com GameTests)
-- [x] Fase B: núcleo temporal com carga, partículas e dois aros (com GameTests)
-- [x] Etapa 1: física do buraco negro (massa, Hawking, contenção, rompimento) e visual sem shader (com GameTests)
-- [x] Etapa 2: shader de lente gravitacional (matemática com GameTests)
-- [x] Vaso, aros e tiers: buraco negro maior, tiers, vaso de vácuo de vidro de contenção, feixes de carga, três aros, atração e queda no buraco (com GameTests)
-- [x] Rompimento que cresce devagar: limite de Eddington, ponto de ruptura, buraco solto preso pelo campo do anel, recaptura e queda (com GameTests)
-- [x] Pacote de Ponder: montagem simples, Nível 1 (anel de 17 rebobinando uma árvore), Nível 2 (anel redondo de 56 com dipolos nas curvas e quadrupolos a cada 6 a 8 peças), contenção e vaso, tiers e rompimento. Esquemáticos gerados por `tools/ponder/schematics.py`; textos em inglês extraídos das cenas e em português mantidos por `tools/ponder/lang.py`
-- [ ] Singularidade descontrolada: buraco que para acima da massa de Bondi não some mais e come uma esfera crescente (opção de servidor); contenção por fome, canhão de massa ou Extrator de Penrose
-- [x] Etapa 3: máquina do tempo de Morris–Thorne–Yurtsever, área dos aros, animações (com GameTests)
-- [x] Revisão visual: traçador de geodésicas com disco procedural (Doppler e desvio gravitacional), lente estendida sem costura, aros como feixes de energia
-- [x] Regulador de Campo: expansão dos aros por relógios de precisão, ligada aos tiers (com GameTests)
-- [x] Vidro de contenção com texturas conectadas; óculos no vidro leem o núcleo
-- [x] Desligamento pelo acelerador: cavidades de recuperação (SU de volta), portas de luz, drenagem pelo buraco de minhoca, cavidades deitadas (com GameTests)
-- [x] Visual próprio do acelerador: pixel art e modelos 3D gerados por script, com prévia isométrica e validador
-- [ ] Volante nos emissores: segura o buraco alguns segundos se a rotação cair (proposta)
-- [ ] Gravímetro: medir o buraco de fora, com Display Link e comparador (proposta)
-- [x] Etapa 4: viagem de área com a dobra, cratera e volta (com GameTests)
-- [ ] Eras: cópias do mundo em volta da máquina, para escolher a que tempo a dobra leva
-- [ ] Armadura Sintonizada: viagem pessoal de ida e volta ao Dia Zero; sem ela, o jogador fica preso lá (substitui o cordão de 5 minutos)
-- [ ] Medidor do anel: bloco no estilo do stressômetro do Create, que observa a tubulação e mede o raio do acelerador e do feixe
-- [x] Display Link: anel e energia do feixe no injetor; núcleo e buraco negro no núcleo e no vidro do vaso (com GameTests)
-- [ ] Integração com o Create: comparadores e o resto das peças de informação do Create funcionando com os blocos novos
-- [x] Fase C.1: diário temporal (blocos, block entities, entidades e jogadores, em disco), timelapse e modo 1 (área), sem limite de tamanho (com GameTests)
-- [x] Fase C.2: modo 2 (viajante, com paradoxo e custo) e ecos (com GameTests)
-- [ ] Paradoxos: envelhecimento e causalidade
-- [ ] Fraturas
-- [ ] Motor de navio (depende do Sable)
+- [x] Base project with Create as a dependency
+- [x] Chronal dynamo: block that consumes rotation and generates a field (replaced by the RF cavity in Phase A)
+- [x] Electromagnet and detection of the ring by the injector (with GameTests)
+- [x] Beam: energy, acceleration and unstable zone (with GameTests)
+- [x] Level 1: rewinding the area (with GameTests)
+- [x] Day Zero dimension
+- [x] Chamber, travel and tether (rules with GameTests)
+- [x] Phase A: accelerator tunnel with tube, dipoles, quadrupoles, RF cavities, rendered beam and Ponder (with GameTests)
+- [x] Phase A.2: tubes as fluid pipes, round rings, dipole as encasement (with GameTests)
+- [x] Phase B: temporal core with charge, particles and two hoops (with GameTests)
+- [x] Stage 1: black hole physics (mass, Hawking, containment, rupture) and visual without shader (with GameTests)
+- [x] Stage 2: gravitational lensing shader (mathematics with GameTests)
+- [x] Vessel, hoops and tiers: larger black hole, tiers, containment glass vacuum vessel, charge beams, three hoops, attraction and falling into the hole (with GameTests)
+- [x] Rupture that grows slowly: Eddington limit, breaking point, loose hole held by the ring field, recapture and fall (with GameTests)
+- [x] Ponder package: simple assembly, Level 1 (ring of 17 rewinding a tree), Level 2 (round ring of 56 with dipoles on the curves and quadrupoles every 6 to 8 pieces), containment and vessel, tiers and rupture. Schematics generated by `tools/ponder/schematics.py`; English texts extracted from the scenes and Portuguese texts maintained by `tools/ponder/lang.py`
+- [ ] Runaway singularity: a hole that stops above the Bondi mass no longer disappears and eats a growing sphere (server option); containment by starvation, mass cannon or Penrose Extractor
+- [x] Stage 3: Morris–Thorne–Yurtsever time machine, hoop area, animations (with GameTests)
+- [x] Visual revision: geodesic tracer with procedural disk (Doppler and gravitational redshift), extended seamless lens, hoops as energy beams
+- [x] Field Regulator: hoop expansion by precision clocks, linked to the tiers (with GameTests)
+- [x] Containment glass with connected textures; goggles on the glass read the core
+- [x] Shutdown via the accelerator: recovery cavities (SU back), light gates, draining through the wormhole, lying cavities (with GameTests)
+- [x] The accelerator's own visual: pixel art and 3D models generated by script, with isometric preview and validator
+- [ ] Flywheel on the emitters: holds the hole for a few seconds if the rotation drops (proposal)
+- [ ] Gravimeter: measure the hole from outside, with Display Link and comparator (proposal)
+- [x] Stage 4: area travel with the fold, crater and return (with GameTests)
+- [ ] Eras: copies of the world around the machine, to choose what time the fold leads to
+- [ ] Tuned Armor: personal round-trip travel to Day Zero; without it, the player is trapped there (replaces the 5-minute tether)
+- [ ] Ring meter: block in the style of Create's stressometer, which observes the piping and measures the radius of the accelerator and of the beam
+- [x] Display Link: ring and beam energy on the injector; core and black hole on the core and on the vessel glass (with GameTests)
+- [ ] Integration with Create: comparators and the rest of Create's information pieces working with the new blocks
+- [x] Phase C.1: temporal journal (blocks, block entities, entities and players, on disk), timelapse and mode 1 (area), with no size limit (with GameTests)
+- [x] Phase C.2: mode 2 (traveler, with paradox and cost) and echoes (with GameTests)
+- [ ] Paradoxes: aging and causality
+- [ ] Fractures
+- [ ] Ship engine (depends on Sable)
 
-## Em aberto
+## Open
 
-- Conferir no jogo os modelos novos do acelerador (por enquanto validados só por script e pela prévia isométrica).
-- Balanceamento de todos os números.
-- Ponder: faltam cenas da viagem ao Dia Zero, do salto pelo buraco de minhoca (etapa 3), do desligamento pelo acelerador e da etapa 4.
+- Check the accelerator's new models in game (for now validated only by script and by the isometric preview).
+- Balancing of all the numbers.
+- Ponder: scenes are missing for the travel to Day Zero, the jump through the wormhole (stage 3), the shutdown via the accelerator and stage 4.
