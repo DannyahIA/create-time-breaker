@@ -1,19 +1,19 @@
 # Create: Time Breaker
 
-Addon do [Create](https://github.com/Creators-of-Create/Create) para Minecraft 1.21.1 (NeoForge): um acelerador de partículas movido a rotação que dobra o tempo. Veja o [design](DESIGN.md).
+Addon for [Create](https://github.com/Creators-of-Create/Create) on Minecraft 1.21.1 (NeoForge): a rotation-powered particle accelerator that bends time. See the [design](DESIGN.md).
 
-## Rodando
+## Running
 
 ```
 ./gradlew runClient
 ```
 
-A primeira execução baixa o Gradle, um JDK 21 e o Minecraft, então demora alguns minutos.
+The first run downloads Gradle, a JDK 21 and Minecraft, so it takes a few minutes.
 
-Os GameTests (detecção do anel, ativação pelo injetor) rodam num servidor sem janela, que fecha sozinho no fim:
+The GameTests (ring detection, injector activation) run on a headless server that closes by itself at the end:
 
 ```
 ./gradlew runGameTestServer
 ```
 
-O projeto precisa ficar num caminho curto (por exemplo `C:\Users\<você>\Documents\Projetos\create-time-breaker`). Em caminhos muito longos o Windows impede o NeoForge de rodar os processos de setup.
+The project needs to live in a short path (for example `C:\Users\<you>\Documents\Projects\create-time-breaker`). On very long paths, Windows prevents NeoForge from running its setup processes.
